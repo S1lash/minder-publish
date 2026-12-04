@@ -1,0 +1,20 @@
+{
+  "package": "runsc",
+  "version": "20261116.0",
+  "architecture": "amd64",
+  "repository_signer": "6F1DF85E3A71C24918E727D56FC6D554E32BD943",
+  "deb_url": "https://storage.googleapis.com/gvisor/releases/pool/20261116.0/binary-amd64/runsc.deb",
+  "deb_sha256": "495796a56d811a43ea218bd0af3d89ea471df1cbd684edcb21c4a00356caeb1e",
+  "files": {
+    "runsc": "946f34ba34c45c0e97d0a9871a29b27ba8fe21e5389ede2c04729c9f16bad51b",
+    "gvisor-bin/checkpointgofer": "43e28b875e783be6f3ec524cffba25ee2593179a9bccdb6b9f2aa6b0d1c72f6b",
+    "gvisor-bin/gvisor-proc-umounter": "b3bbbaef5ddc62084e5febd19d3acca14f3d42b2a25d8552fb40def699467019",
+    "gvisor-bin/gvisor-sentry-prewarmer":
+      "046e3ec1de3aa7b7ec7ce53b4f0d1e08db15987847606a8e361133d5c5bd3d73",
+    "gvisor-bin/gvisor_sentry":
+      "7a0d58899a37a32faa3862f14167289f9166b3be14138be35e27b873c78a465b",
+    "gvisor-bin/runsc-fd-parking": "03af90d07ea466c10ecc3e3ba839b2a59540959dd3286aea3886917cba850c11",
+    "gvisor-bin/runsc-metric-server": "56c2fd14d787757eee504a7aca1c1dd89b00f52106b7db8b115fe120a4326784",
+    "gvisor-bin/runsc-netgofer": "310684a0da30b53c926096b92ec37a2e0754d1fbd5871fa61431a709165caf45"
+  }
+}

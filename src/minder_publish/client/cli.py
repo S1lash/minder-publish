@@ -279,6 +279,9 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "download":
             child.add_argument("destination")
             child.add_argument("--overwrite", action="store_true")
+    from .apps import register_commands
+
+    register_commands(command)
     return parser
 
 
@@ -324,6 +327,9 @@ def run(args):
         return config.redacted_config()
     selected = config.connection(args.instance)
     with PublishClient(selected.base_url, selected.token) as client:
+        connected_command = getattr(args, "connected_command", None)
+        if connected_command is not None:
+            return connected_command(args, client)
         if args.command == "doctor":
             capabilities = client.capabilities()
             result = {
@@ -333,6 +339,8 @@ def run(args):
             }
             if args.brief:
                 result["supported_kinds"] = capabilities.get("supported_kinds", [])
+                if "applications" in capabilities:
+                    result["applications"] = capabilities["applications"] is True
                 defaults = capabilities.get("defaults", {})
                 if isinstance(defaults, dict) and "external_ttl_seconds" in defaults:
                     result["defaults"] = {"external_ttl_seconds": defaults["external_ttl_seconds"]}
@@ -462,15 +470,19 @@ def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
         result = run(args)
-        _print_data(result, args.json)
+        text_result = getattr(args, "text_result", None)
+        if text_result is not None and not args.json:
+            print(_safe(result[text_result]))
+        else:
+            _print_data(result, args.json)
         return 0
     except ClientError as error:
         if json_requested:
             print(json.dumps({"error": error.as_dict()}, ensure_ascii=False))
         else:
-            print(f"error [{error.code}]: {_safe(error.detail)}", file=sys.stderr)
-            if error.action:
-                print(_safe(error.action), file=sys.stderr)
+            print(f"Error: {_safe(error.detail)}", file=sys.stderr)
+            if error.action_label:
+                print(_safe(error.action_label), file=sys.stderr)
         return error.exit_code
     except (OSError, ValueError):
         failure = ClientError(
@@ -479,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         if json_requested:
             print(json.dumps({"error": failure.as_dict()}))
         else:
-            print(f"error [{failure.code}]: {failure.detail}", file=sys.stderr)
+            print(f"Error: {failure.detail}", file=sys.stderr)
         return failure.exit_code
     except KeyboardInterrupt:
         print("Interrupted.", file=sys.stderr)

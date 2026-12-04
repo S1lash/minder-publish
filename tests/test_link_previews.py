@@ -290,7 +290,7 @@ async def test_unknown_agent_uses_normal_guest_access(application, client, acces
         assert response.status_code == 200
         assert Tags(response.text).meta["og:title"] == "Something worth opening."
     else:
-        assert response.status_code == 200 and "Owner sign-in" in response.text
+        assert response.status_code == 404 and "This link is unavailable." in response.text
     assert "Private result" not in response.text
     if access != "link":
         assert "A result" not in response.text
@@ -404,7 +404,7 @@ async def test_disabled_preview_preserves_ordinary_browser_opening(application, 
         material["stable_url"] + "?guest=1", headers={"User-Agent": "UnknownPreviewBot/1.0"},
         follow_redirects=False,
     )
-    assert response.status_code == 200
+    assert response.status_code == (404 if access == "private" else 200)
     assert not any(key and key.startswith(("og:", "twitter:")) for key in Tags(response.text).meta)
     if access == "link":
         assert opening_target(response)
@@ -412,7 +412,7 @@ async def test_disabled_preview_preserves_ordinary_browser_opening(application, 
     elif access == "password":
         assert 'type="password"' in response.text
     else:
-        assert "Owner sign-in" in response.text
+        assert "This link is unavailable." in response.text
 
 
 async def test_cover_policy_follows_the_exact_address(application, client):

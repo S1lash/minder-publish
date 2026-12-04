@@ -48,6 +48,9 @@ class RenderedElements(HTMLParser):
 def test_migrated_material_display_names_do_not_rewrite_editable_metadata():
     source = (WEB / "app.js").read_text()
     password_editor = (WEB / "password-editor.js").read_text()
+    statistics = (WEB / "statistics.js").read_text()
+    access = (WEB / "access-fields.js").read_text()
+    overview = (WEB / "publication-overview.js").read_text()
     harness = r"""
 const assert=require('node:assert/strict'),vm=require('node:vm');
 const source=SOURCE;
@@ -60,9 +63,12 @@ const context={state:{session:{authenticated:true},dialogEpoch:0,items:[],layout
  document:{documentElement:{lang:'en'}},location:{href:'https://publish.test/'},URL,encodeURIComponent,
  t:(key,values={})=>key.replace(/\{(\w+)\}/g,(match,name)=>values[name]??match),
  $:selector=>selector==='#dialog'?modal:selector==='#material-form'||selector==='#upload-form'?form:(nodes.get(selector)||nodes.set(selector,{innerHTML:'',textContent:'',addEventListener(){}}).get(selector)),
- $$:()=>[],publicationLink:{close(){}},clearPasswordEditors(){},mountPasswordEditors(){},mountStatistics:async()=>{},icon:()=>'<svg></svg>',bytes:()=>'',date:()=>'',formChange(){},syncForm(){},policyFields:()=>'',expiryFields:()=>'',showError(){},api:async()=>context.material};
+ $$:()=>[],publicationLink:{close(){}},clearPasswordEditors(){},mountPasswordEditors(){},mountStatistics:async()=>{},mountDetailTabs:()=>({select(){}}),errorMessage:error=>error.message,icon:()=>'<svg></svg>',bytes:()=>'',date:()=>'',formChange(){},syncForm(){},policyFields:()=>'',expiryFields:()=>'',showError(){},api:async()=>context.material};
 vm.createContext(context);
 vm.runInContext(PASSWORD_CONTROL,context);
+vm.runInContext(ACCESS_FIELDS,context);
+vm.runInContext(OPENING_SUMMARY,context);
+vm.runInContext(OVERVIEW_COMPONENTS,context);
 vm.runInContext([line('const escape ='),line('const label ='),line('const accessName ='),
  slice('function button(','function safeURL('),slice('function safeURL(','async function copyText('),
  slice('function materialStatus(','async function loadMaterials('),
@@ -87,7 +93,14 @@ const cases=[
  }
  console.log(JSON.stringify(result));
 })().catch(error=>{console.error(error);process.exitCode=1;});
-""".replace("SOURCE", json.dumps(source), 1).replace("PASSWORD_CONTROL", json.dumps(password_editor[password_editor.index("export function passwordEditorControl"):password_editor.index("export function generatePublicationPassword")].replace("export function", "function")), 1)
+""".replace("SOURCE", json.dumps(source), 1).replace("PASSWORD_CONTROL", json.dumps(password_editor[password_editor.index("export function passwordEditorControl"):password_editor.index("export function generatePublicationPassword")].replace("export function", "function")), 1).replace(
+        "ACCESS_FIELDS", json.dumps(access[access.index("export function accessFields"):access.index("export function expiryFields")].replace("export function", "function")), 1).replace(
+        "OPENING_SUMMARY",
+        json.dumps(statistics[statistics.index("export function openingCount"):statistics.index("export async function mountStatistics")].replace("export function", "function")),
+        1,
+    ).replace(
+        "OVERVIEW_COMPONENTS", json.dumps(overview.replace("export function", "function")), 1,
+    )
     result = subprocess.run(
         ["node", "-e", harness], capture_output=True, text=True, timeout=15
     )

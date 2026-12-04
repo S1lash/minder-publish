@@ -227,15 +227,15 @@ def metadata(config, publication=None, *, gate=False, canonical=None, cover=None
     return "\n".join(tags + links)
 
 
-def preview_page(config, publication, *, canonical=None, cover=None):
-    title, _ = card_text(publication)
+def preview_page(config, publication=None, *, canonical=None, cover=None, gate=False, open_label="Open material"):
+    title, _ = card_text(publication, gate=gate)
     url = canonical or stable_url(config.base_url, publication["link_name"])
     return HTMLResponse(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        + metadata(config, publication, canonical=canonical, cover=cover)
+        + metadata(config, publication, canonical=canonical, cover=cover, gate=gate)
         + f"<title>{html.escape(title)}</title></head><body>"
-        + f'<p>{_BRAND}</p><a href="{html.escape(url, quote=True)}">Open material</a>'
+        + f'<p>{_BRAND}</p><a href="{html.escape(url, quote=True)}">{html.escape(open_label)}</a>'
         + "</body></html>",
         headers={
             "Cache-Control": "no-store",

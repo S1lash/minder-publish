@@ -60,3 +60,26 @@ In `info`, `purge_mode` is policy, while `content_state` is current file state.
 it from today's policy. `missing_on_import_at` records discovery during import,
 not original deletion time. A retained purged card permits re-upload with an
 explicit expiry choice; it cannot recover removed bytes.
+
+## Applications
+
+Use this workflow for an application that needs a backend. Check the selected
+instance with `minder-publish doctor --brief --json`. Confirm the host has
+Applications configured and the connection has the necessary app grant.
+Prepare a single Linux amd64 Docker image archive with `docker save` using
+the project’s trusted build process. Check the archive's contents and live
+resource needs. Do not put credentials or unrelated files in the image.
+
+Start with `minder-publish app submit ARCHIVE --name NAME --json`. The owner
+enables draft intake for this device in Connection and reviews the submitted
+build in the cabinet before its first start. Report the returned link and
+review state without claiming a draft is running. Declare CPU, memory and
+persistent storage when the application needs more than the instance defaults.
+
+For a delegated update to a running app, first run
+`minder-publish app status APP --json`. Use
+`minder-publish app update APP ARCHIVE --expected-version VERSION --yes --json`
+after the owner authorized the update. Keep the same request ID and base
+version when retrying an uncertain outcome. Check status and compare the
+current revision before replaying. The owner handles first start, link access
+and application deletion in the cabinet.

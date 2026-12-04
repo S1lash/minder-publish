@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# On a disposable Ubuntu x86-64 host, run from a fresh source checkout with a signed runsc archive.
+set -euo pipefail
+
+test "$#" -eq 1
+runsc_package=$(realpath "$1")
+test -f "$runsc_package"
+test ! -e .env
+test ! -e /etc/minder-publish-runner
+test ! -e /opt/minder-publish-runner
+test ! -e /var/lib/minder-publish-runner
+if sudo docker volume inspect minder-publish_publish-data >/dev/null 2>&1; then
+  echo "The host smoke test needs a disposable host with no Publish volume." >&2
+  exit 1
+fi
+
+scratch=$(mktemp -d)
+host=publish.example.com
+control="https://$host"
+api="$control/api/v1/apps"
+run_admin() { sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py "$@"; }
+compose() {
+  sudo docker compose -f compose.yaml -f "$scratch/loopback.yaml" "$@"
+}
+with_apps() {
+  compose --env-file .env --env-file /etc/minder-publish-runner/compose.env \
+    -f deploy/applications/compose.applications.yaml "$@"
+}
+cat > "$scratch/loopback.yaml" <<'YAML'
+services:
+  proxy:
+    ports: !override ["127.0.0.1:443:8443"]
+YAML
+
+cleanup() {
+  compose down --volumes >/dev/null
+  if test -f /opt/minder-publish-runner/deploy/runner_admin.py; then
+    run_admin disable
+  fi
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+
+request() {
+  local target=$1
+  shift
+  curl --silent --show-error --max-time 100 --noproxy '*' \
+    --cacert "$scratch/fullchain.pem" --resolve "$target:443:127.0.0.1" "$@"
+}
+
+owner() {
+  request "$host" --fail-with-body -b "$scratch/owner.cookies" -H "Origin: $control" \
+    -H "X-CSRF-Token: $csrf" "$@"
+}
+
+cp .env.example .env
+python3 deploy/publish/render_config.py --env-file .env --output deploy/publish/nginx.conf
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
+  -subj "/CN=$host" -addext "subjectAltName=DNS:$host,DNS:*.$host" \
+  -keyout "$scratch/privkey.pem" -out "$scratch/fullchain.pem"
+sudo install -d -m 0750 -o 101 -g 101 deploy/publish/tls
+sudo install -m 0400 -o 101 -g 101 "$scratch/fullchain.pem" deploy/publish/tls/fullchain.pem
+sudo install -m 0400 -o 101 -g 101 "$scratch/privkey.pem" deploy/publish/tls/privkey.pem
+compose build
+password=$(openssl rand -hex 24)
+printf '%s\n' "$password" | compose run --rm --no-deps -T app bootstrap --username owner --password-stdin
+compose up -d --wait --wait-timeout 100
+request "$host" --fail "$control/healthz" >/dev/null
+login=$(printf '{"username":"owner","password":"%s"}' "$password" |
+  request "$host" --fail -c "$scratch/owner.cookies" -H "Origin: $control" \
+    -H 'Content-Type: application/json' --data-binary @- "$control/api/v1/auth/login")
+csrf=$(jq -er .data.csrf_token <<< "$login")
+test "$(request "$host" -b "$scratch/owner.cookies" -o /dev/null -w '%{http_code}' "$api")" = 404
+
+sudo python3 deploy/applications/runner_admin.py preflight
+df -h /var/lib
+sudo python3 deploy/applications/runner_admin.py prepare --runsc-deb "$runsc_package"
+run_admin start
+with_apps up -d --wait --wait-timeout 100
+run_admin verify
+
+runner_url=$(sudo jq -er .url /etc/minder-publish-runner/control/control.json)
+if sudo curl --silent --max-time 5 --cacert /etc/minder-publish-runner/ca.crt "$runner_url/v1/ready" >/dev/null; then
+  echo "Unexpected response from the runner without a client certificate." >&2
+  exit 1
+fi
+
+mkdir "$scratch/build"
+cat > "$scratch/build/Dockerfile" <<'DOCKERFILE'
+FROM scratch
+COPY service /service
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["/service"]
+DOCKERFILE
+for release in 1 2; do
+  cc -static -Wall -Wextra -Werror -O2 "-DREVISION=$release" tests/fixtures/application_host_counter.c \
+    -o "$scratch/build/service"
+  sudo docker build -t "minder-publish-acceptance:$release" "$scratch/build"
+  sudo docker save -o "$scratch/counter-$release.tar" "minder-publish-acceptance:$release"
+  tar -tf "$scratch/counter-$release.tar" > "$scratch/archive-$release.txt"
+  grep -Fxq oci-layout "$scratch/archive-$release.txt"
+  grep -Fxq manifest.json "$scratch/archive-$release.txt"
+done
+
+draft=$(printf '{"request_id":"%s","name":"Acceptance counter","storage_mib":24}' "$(openssl rand -hex 16)" |
+  owner -H 'Content-Type: application/json' --data-binary @- "$api/drafts")
+id=$(jq -er .data.id <<< "$draft")
+stage_revision() {
+  local release=$1 version=${2:-} archive digest
+  local headers=()
+  archive="$scratch/counter-$release.tar"
+  digest=$(sha256sum "$archive")
+  digest=${digest%% *}
+  if test -n "$version"; then
+    headers=(-H "X-Publish-Expected-Version: $version")
+  fi
+  owner -X PUT -H 'Content-Type: application/octet-stream' -H "X-Publish-Request-Id: $(openssl rand -hex 16)" \
+    "${headers[@]}" --data-binary "@$archive" "$api/$id/images/sha256:$digest"
+}
+start_revision() {
+  jq -c '.data | {revision_id:.id,digest,expected_version:.app.version}' |
+    owner -H 'Content-Type: application/json' --data-binary @- "$api/$id/start"
+}
+first=$(stage_revision 1 | start_revision)
+private_docker() { sudo docker --host unix:///run/minder-publish-runner/docker.sock "$@"; }
+sandbox=$(private_docker ps -q)
+test -n "$sandbox"
+private_docker inspect "$sandbox" | jq -e 'length == 1 and (.[0].HostConfig |
+  .Runtime == "runsc" and .NetworkMode == "none"
+  and .Privileged == false and .ReadonlyRootfs == true and .Memory > 0 and .PidsLimit > 0)'
+sandbox_pid=$(private_docker inspect --format '{{.State.Pid}}' "$sandbox")
+sudo grep -Eq '(^|/)minder-publish-apps\.slice(/|$)' "/proc/$sandbox_pid/cgroup"
+short_url=$(jq -er .data.short_url <<< "$first")
+open_url=$(jq -er .data.open_url <<< "$first")
+origin="https://a-$id.$host"
+app_host=${origin#https://}
+test "$(request "$host" -o /dev/null -w '%{http_code}' "$short_url")" = 404
+
+open_app() {
+  local ticket
+  ticket=$(owner "$open_url" | sed -n 's/.*name="ticket" value="\([^"]*\)".*/\1/p')
+  test -n "$ticket"
+  request "$app_host" --fail -c "$scratch/viewer.cookies" -H "Origin: $control" \
+    --data-urlencode "ticket=$ticket" "$origin/__mp/app/session" >/dev/null
+  request "$app_host" --fail -b "$scratch/viewer.cookies" "$origin/__mp/app/landing" >/dev/null
+}
+open_app
+request "$app_host" --fail -b "$scratch/viewer.cookies" -H "Origin: $origin" -X POST "$origin/" |
+  grep -Fx 'revision=1 value=41'
+next=$(stage_revision 2 "$(jq -er .data.version <<< "$first")" | start_revision)
+test "$(jq -er .data.short_url <<< "$next")" = "$short_url"
+test "$(jq -er .data.open_url <<< "$next")" = "$open_url"
+open_app
+request "$app_host" --fail -b "$scratch/viewer.cookies" "$origin/" | grep -Fx 'revision=2 value=41'
+owner "$api" | jq -e '.data.usage.capacity.slots.used == 1 and .data.usage.capacity.storage_mib.used == 24'
+owner -X DELETE -H "X-Publish-Expected-Version: $(jq -er .data.version <<< "$next")" "$api/$id" |
+  jq -e '.data.status == "deleted"'
+owner "$api" | jq -e '.data.usage.capacity.slots.used == 0 and .data.usage.capacity.storage_mib.used == 0'
+test "$(request "$host" -b "$scratch/owner.cookies" -o /dev/null -w '%{http_code}' "$short_url")" = 404
+
+compose up -d --wait --wait-timeout 100
+run_admin disable
+test "$(request "$host" -b "$scratch/owner.cookies" -o /dev/null -w '%{http_code}' "$api")" = 404
+request "$host" --fail "$control/healthz" >/dev/null

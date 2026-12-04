@@ -101,6 +101,17 @@ def dumps(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def validate_metadata_text(value, field, limit):
+    if not isinstance(value, str):
+        raise PublishError("invalid_text", 400, field=field)
+    try:
+        value.encode("utf-8")
+    except UnicodeError as exc:
+        raise PublishError("invalid_text", 400, field=field) from exc
+    if len(value) > limit:
+        raise PublishError("text_limit", 400, field=field, actual=len(value), limit=limit)
+
+
 def metadata_deadline(publication, timestamp):
     """Schedule retained metadata without inventing a historical purge time."""
     if publication["metadata_policy"] == "keep":
@@ -203,6 +214,10 @@ class Core:
     def opening_budget(self, connection):
         defaults = self._settings(connection)["defaults"]
         return defaults["publication_open_attempts_per_minute"], 60
+
+    def owner_auto_open(self):
+        with self.repository.connect() as connection:
+            return self._settings(connection)["defaults"]["owner_auto_open"]
 
     def publication_password_budget(self, connection):
         defaults = self._settings(connection)["defaults"]
@@ -613,9 +628,7 @@ class Core:
         return {**self._decorate(publication), "link_preview_enabled": enabled}
 
     def _preview_mode_enabled(self, connection, mode):
-        return mode == "on" or (
-            mode == "inherit" and self._settings(connection)["defaults"]["link_previews"]
-        )
+        return publication_links.preview_enabled(mode, self._settings(connection)["defaults"]["link_previews"])
 
     def link_preview_enabled(
         self, name, *, publication_id=None, sequence=None, connection=None
@@ -662,62 +675,17 @@ class Core:
         self, publication_id, name, keep_previous, expected_name, *,
         authorize, preview_mode=publication_links.UNCHANGED,
     ):
-        if preview_mode is not publication_links.UNCHANGED:
-            publication_links.validate_preview_mode(preview_mode)
-        try:
-            safe_id(expected_name)
-        except PublishError as exc:
-            raise PublishError("invalid_id", 400, field="expected_name") from exc
-        if not isinstance(name, str) or len(name) > 128:
-            raise PublishError("invalid_key", 400, field="name")
-        if type(keep_previous) is not bool:
-            raise PublishError("invalid_boolean", 400, field="keep_previous")
+        publication_links.validate_rename(name, keep_previous, expected_name, preview_mode)
         with self.repository.connect(immediate=True) as conn:
             authorize(conn)
             publication = self._link_publication(conn, publication_id)
-            if publication["link_name"] != expected_name:
-                raise PublishError("publication_link_changed", 409, field="expected_name")
-            if name == expected_name:
-                if preview_mode is not publication_links.UNCHANGED:
-                    conn.execute(
-                        "UPDATE publication_link SET preview_mode=? WHERE name=?",
-                        (preview_mode, name),
-                    )
-                return self._link_snapshot(conn, publication)
-            reserved = conn.execute(
-                "SELECT publication_id,preview_mode FROM publication_link WHERE name=?",
-                (name,),
-            ).fetchone()
-            if reserved is None:
-                try:
-                    custom_key(name)
-                except PublishError as exc:
-                    raise PublishError(exc.code, exc.status, field="name") from exc
-            if (
-                reserved is not None and reserved["publication_id"] != publication_id
-            ) or (
-                reserved is None and publication_links.occupied(conn, name)
-            ):
-                raise PublishError("publication_exists", 409, field="name")
-            if preview_mode is publication_links.UNCHANGED:
-                preview_mode = (
-                    reserved if reserved is not None else publication_links.resolve_address(conn, expected_name)
-                )["preview_mode"]
-            timestamp = iso(now())
-            conn.execute(
-                "UPDATE publication_link SET is_primary=0,retired_at=?,changed_at=? WHERE name=?",
-                (None if keep_previous else timestamp, timestamp, expected_name),
+            publication_links.MATERIAL_NAMES.rename(
+                conn, publication_id, publication["link_name"], name, keep_previous, expected_name, preview_mode, iso(now()),
             )
-            if reserved:
-                conn.execute(
-                    "UPDATE publication_link SET is_primary=1,retired_at=NULL,changed_at=?,preview_mode=? WHERE name=?",
-                    (timestamp, preview_mode, name),
-                )
-            else:
-                publication_links.add_primary(conn, name, publication_id, timestamp, preview_mode)
-            publication["link_name"] = name
-            publication["metadata_version"] = publication.get("metadata_version", 1) + 1
-            self._save_publication(conn, publication)
+            if publication["link_name"] != name:
+                publication["link_name"] = name
+                publication["metadata_version"] = publication.get("metadata_version", 1) + 1
+                self._save_publication(conn, publication)
             return self._link_snapshot(conn, publication)
 
     def set_alias_preview(self, publication_id, name, preview_mode, *, authorize):
@@ -726,13 +694,7 @@ class Core:
         with self.repository.connect(immediate=True) as conn:
             authorize(conn)
             publication = self._link_publication(conn, publication_id)
-            changed = conn.execute(
-                """UPDATE publication_link SET preview_mode=?
-                   WHERE name=? AND publication_id=? AND is_primary=0 AND retired_at IS NULL""",
-                (preview_mode, name, publication_id),
-            ).rowcount
-            if not changed:
-                raise PublishError("publication_link_not_found", 404)
+            publication_links.MATERIAL_NAMES.change_alias(conn, publication_id, name, preview_mode=preview_mode)
             return self._link_snapshot(conn, publication)
 
     def disable_publication_alias(self, publication_id, name, *, authorize):
@@ -740,14 +702,7 @@ class Core:
         with self.repository.connect(immediate=True) as conn:
             authorize(conn)
             publication = self._link_publication(conn, publication_id)
-            timestamp = iso(now())
-            changed = conn.execute(
-                """UPDATE publication_link SET retired_at=?,changed_at=?
-                   WHERE name=? AND publication_id=? AND is_primary=0 AND retired_at IS NULL""",
-                (timestamp, timestamp, name, publication_id),
-            ).rowcount
-            if not changed:
-                raise PublishError("publication_link_not_found", 404)
+            publication_links.MATERIAL_NAMES.change_alias(conn, publication_id, name, retired_at=iso(now()))
             return self._link_snapshot(conn, publication)
 
     def list_publications(
@@ -829,20 +784,7 @@ class Core:
         for field in ("title", "summary", "password_hint"):
             if field in patch:
                 value = patch[field]
-                if not isinstance(value, str):
-                    raise PublishError("invalid_text", 400, field=field)
-                try:
-                    value.encode("utf-8")
-                except UnicodeError as exc:
-                    raise PublishError("invalid_text", 400, field=field) from exc
-                if len(value) > limits[field + "_characters"]:
-                    raise PublishError(
-                        "text_limit",
-                        400,
-                        field=field,
-                        actual=len(value),
-                        limit=limits[field + "_characters"],
-                    )
+                validate_metadata_text(value, field, limits[field + "_characters"])
                 result[field] = value
         previous_access = result.get("access", "private")
         if "access" in patch:

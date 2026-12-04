@@ -1,0 +1,1058 @@
+{
+  "Delete application": {
+    "en": "Delete application",
+    "ru": "Удалить приложение",
+    "es": "Eliminar aplicación",
+    "fr": "Supprimer l’application"
+  },
+  "Delete “{title}” permanently? Its links will close immediately. Publish will remove its data and builds used only by this application. Backups may still contain copies.": {
+    "en": "Delete “{title}” permanently? Its links will close immediately. Publish will remove its data and builds used only by this application. Backups may still contain copies.",
+    "ru": "Удалить «{title}» навсегда? Его ссылки перестанут работать сразу. Publish удалит рабочие данные и сборки, которые использует только это приложение. В резервных копиях данные могут сохраниться.",
+    "es": "¿Eliminar «{title}» de forma definitiva? Sus enlaces dejarán de funcionar de inmediato. Publish eliminará sus datos activos y las compilaciones que solo utiliza esta aplicación. Las copias de seguridad pueden conservar esos datos.",
+    "fr": "Supprimer définitivement « {title} » ? Ses liens cesseront de fonctionner immédiatement. Publish supprimera ses données actives et les versions propres à cette application. Des copies peuvent subsister dans les sauvegardes."
+  },
+  "Deletion in progress": {
+    "en": "Deletion in progress",
+    "ru": "Идёт удаление",
+    "es": "Eliminación en curso",
+    "fr": "Suppression en cours"
+  },
+  "These links are closed. Cleanup continues in the background.": {
+    "en": "These links are closed. Cleanup continues in the background.",
+    "ru": "Ссылки уже закрыты. Данные удаляются в фоновом режиме.",
+    "es": "Los enlaces ya no funcionan. La eliminación de datos continúa en segundo plano.",
+    "fr": "Les liens sont désactivés. La suppression des données continue en arrière-plan."
+  },
+  "Check progress": {
+    "en": "Check progress",
+    "ru": "Проверить статус",
+    "es": "Comprobar el estado",
+    "fr": "Vérifier l’état"
+  },
+  "Application deleted.": {
+    "en": "Application deleted.",
+    "ru": "Приложение удалено.",
+    "es": "Aplicación eliminada.",
+    "fr": "Application supprimée."
+  },
+  "Application cleanup complete.": {
+    "en": "Application cleanup complete.",
+    "ru": "Удаление данных завершено.",
+    "es": "Se ha completado la eliminación de los datos.",
+    "fr": "La suppression des données est terminée."
+  },
+  "This application changed. Check its current state before trying again.": {
+    "en": "This application changed. Check its current state before trying again.",
+    "ru": "Приложение изменилось. Проверьте его текущее состояние перед повторной попыткой.",
+    "es": "La aplicación ha cambiado. Comprueba su estado actual antes de volver a intentarlo.",
+    "fr": "L’application a changé. Vérifiez son état actuel avant de réessayer."
+  },
+  "Could not confirm deletion. Check the current state before trying again.": {
+    "en": "Could not confirm deletion. Check the current state before trying again.",
+    "ru": "Не удалось подтвердить удаление. Проверьте текущее состояние перед повторной попыткой.",
+    "es": "No se pudo confirmar la eliminación. Comprueba el estado actual antes de volver a intentarlo.",
+    "fr": "La suppression n’a pas pu être confirmée. Vérifiez l’état actuel avant de réessayer."
+  },
+  "Application details changed. Discard your edits to load the saved details.": {
+    "en": "Application details changed. Discard your edits to load the saved details.",
+    "ru": "Данные приложения изменились. Отмените свои правки, чтобы загрузить сохранённые данные.",
+    "es": "Los datos de la aplicación cambiaron. Descarta tus cambios para cargar los datos guardados.",
+    "fr": "Les informations de l’application ont changé. Annulez vos modifications pour charger les valeurs enregistrées."
+  },
+  "Application details were not saved. You can try again.": {
+    "en": "Application details were not saved. You can try again.",
+    "ru": "Данные приложения не сохранены. Можно повторить попытку.",
+    "es": "Los datos de la aplicación no se guardaron. Puedes volver a intentarlo.",
+    "fr": "Les informations de l’application n’ont pas été enregistrées. Vous pouvez réessayer."
+  },
+  "Current status unavailable": {
+    "en": "Current status unavailable",
+    "ru": "Текущий статус недоступен",
+    "es": "Estado actual no disponible",
+    "fr": "État actuel indisponible"
+  },
+  "Library": {
+    "en": "Library",
+    "ru": "Библиотека",
+    "es": "Biblioteca",
+    "fr": "Bibliothèque"
+  },
+  "Library views": {
+    "en": "Library views",
+    "ru": "Разделы библиотеки",
+    "es": "Vistas de la biblioteca",
+    "fr": "Vues de la bibliothèque"
+  },
+  "Search applications": {
+    "en": "Search applications",
+    "ru": "Поиск приложений",
+    "es": "Buscar aplicaciones",
+    "fr": "Rechercher des applications"
+  },
+  "Application name or link": {
+    "en": "Application name or link",
+    "ru": "Название или ссылка",
+    "es": "Nombre o enlace",
+    "fr": "Nom ou lien"
+  },
+  "Application status": {
+    "en": "Application status",
+    "ru": "Состояние приложения",
+    "es": "Estado de la aplicación",
+    "fr": "État de l’application"
+  },
+  "Opens when running": {
+    "en": "Opens when running",
+    "ru": "Откроется после запуска",
+    "es": "Se abre cuando está en marcha",
+    "fr": "S’ouvre une fois démarrée"
+  },
+  "Drafts and stopped applications count towards the catalog limit.": {
+    "en": "Drafts and stopped applications count towards the catalog limit.",
+    "ru": "Черновики и остановленные приложения учитываются в лимите каталога.",
+    "es": "Los borradores y las aplicaciones detenidas cuentan para el límite del catálogo.",
+    "fr": "Les brouillons et les applications arrêtées comptent dans la limite du catalogue."
+  },
+  "Starting or stopping": {
+    "en": "Starting or stopping",
+    "ru": "Запускается или останавливается",
+    "es": "Iniciando o deteniendo",
+    "fr": "Démarrage ou arrêt en cours"
+  },
+  "Manage connections": {
+    "en": "Manage connections",
+    "ru": "Управление подключениями",
+    "es": "Gestionar conexiones",
+    "fr": "Gérer les connexions"
+  },
+  "Cloud connections": {
+    "en": "Cloud connections",
+    "ru": "Облачные подключения",
+    "es": "Conexiones en la nube",
+    "fr": "Connexions à distance"
+  },
+  "Application draft access is unavailable.": {
+    "en": "Application draft access is unavailable.",
+    "ru": "Доступ к черновикам приложений недоступен.",
+    "es": "El acceso a los borradores de aplicaciones no está disponible.",
+    "fr": "L’accès aux brouillons d’applications est indisponible."
+  },
+  "Allow app drafts": {
+    "en": "Allow app drafts",
+    "ru": "Разрешить черновики приложений",
+    "es": "Permitir borradores de aplicaciones",
+    "fr": "Autoriser les brouillons d’applications"
+  },
+  "Close app draft intake": {
+    "en": "Close app draft intake",
+    "ru": "Закрыть приём черновиков приложений",
+    "es": "Cerrar la recepción de borradores",
+    "fr": "Fermer la réception des brouillons"
+  },
+  "App drafts allowed until {date}": {
+    "en": "App drafts allowed until {date}",
+    "ru": "Приём черновиков приложений разрешён до {date}",
+    "es": "Borradores de aplicaciones permitidos hasta {date}",
+    "fr": "Brouillons d’applications autorisés jusqu’au {date}"
+  },
+  "App draft intake closed": {
+    "en": "App draft intake closed",
+    "ru": "Приём черновиков приложений закрыт",
+    "es": "Recepción de borradores de aplicaciones cerrada",
+    "fr": "Réception des brouillons d’applications fermée"
+  },
+  "Allow a device to submit application drafts for your review. Access expires automatically.": {
+    "en": "Allow a device to submit application drafts for your review. Access expires automatically.",
+    "ru": "Разрешите устройству отправлять черновики приложений на проверку. Срок доступа истекает автоматически.",
+    "es": "Permite que un dispositivo envíe borradores de aplicaciones para tu revisión. El acceso caduca automáticamente.",
+    "fr": "Autorisez un appareil à soumettre des brouillons d’applications pour examen. L’accès expire automatiquement."
+  },
+  "Review": {
+    "en": "Review",
+    "ru": "Проверить",
+    "es": "Revisar",
+    "fr": "Examiner"
+  },
+  "Resources": {
+    "en": "Resources",
+    "ru": "Ресурсы",
+    "es": "Recursos",
+    "fr": "Ressources"
+  },
+  "Counting since {date}": {
+    "en": "Counting since {date}",
+    "ru": "Учёт с {date}",
+    "es": "Recuento desde {date}",
+    "fr": "Décompte depuis le {date}"
+  },
+  "Opening data unavailable": {
+    "en": "Opening data unavailable",
+    "ru": "Данные об открытиях недоступны",
+    "es": "Datos de aperturas no disponibles",
+    "fr": "Données d’ouverture indisponibles"
+  },
+  "Files and sites": {
+    "en": "Files and sites",
+    "ru": "Файлы и сайты",
+    "es": "Archivos y sitios",
+    "fr": "Fichiers et sites"
+  },
+  "People can still open the application through the previous address.": {
+    "en": "People can still open the application through the previous address.",
+    "ru": "По прежнему адресу по-прежнему можно будет открыть приложение.",
+    "es": "Se podrá seguir abriendo la aplicación desde la dirección anterior.",
+    "fr": "L’application restera accessible à l’adresse précédente."
+  },
+  "Collection is paused for this application. Existing counts are retained.": {
+    "en": "Collection is paused for this application. Existing counts are retained.",
+    "ru": "Сбор статистики для этого приложения приостановлен. Накопленные данные сохранены.",
+    "es": "La recopilación está pausada para esta aplicación. Se conservan los recuentos existentes.",
+    "fr": "La collecte est suspendue pour cette application. Les compteurs existants sont conservés."
+  },
+  "Counts successful openings of the application after you sign in. Reloads and navigation inside the application are excluded.": {
+    "en": "Counts successful openings of the application after you sign in. Reloads and navigation inside the application are excluded.",
+    "ru": "Учитываются успешные открытия приложения после входа в аккаунт. Перезагрузки страницы и переходы внутри приложения не учитываются.",
+    "es": "Cuenta las aperturas de la aplicación que se completan tras iniciar sesión. Se excluyen las recargas y la navegación interna.",
+    "fr": "Compte les ouvertures réussies de l’application après connexion. Les rechargements et la navigation interne sont exclus."
+  },
+  "Counts successful guest openings of the application through a shared link. Reloads and navigation inside the application are excluded.": {
+    "en": "Counts successful guest openings of the application through a shared link. Reloads and navigation inside the application are excluded.",
+    "ru": "Учитываются успешные открытия приложения гостями по ссылке. Перезагрузки страницы и переходы внутри приложения не учитываются.",
+    "es": "Cuenta las aperturas de invitados que se completan desde un enlace compartido. Se excluyen las recargas y la navegación interna.",
+    "fr": "Compte les ouvertures réussies par les visiteurs via un lien partagé. Les rechargements et la navigation interne sont exclus."
+  },
+  "Delete all guest and owner opening counts for this application? This cannot be undone.": {
+    "en": "Delete all guest and owner opening counts for this application? This cannot be undone.",
+    "ru": "Удалить всю статистику открытий этого приложения владельцем и гостями? Это действие нельзя отменить.",
+    "es": "¿Eliminar todos los recuentos de aperturas de invitados y del propietario para esta aplicación? Esta acción no se puede deshacer.",
+    "fr": "Supprimer tous les compteurs d’ouverture de cette application pour le propriétaire et les visiteurs ? Cette action est irréversible."
+  },
+  "Show password": {
+    "en": "Show password",
+    "ru": "Показать пароль",
+    "es": "Mostrar contraseña",
+    "fr": "Afficher le mot de passe"
+  },
+  "Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving. You can revoke the connection under Cloud connections.": {
+    "en": "Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving. You can revoke the connection under Cloud connections.",
+    "ru": "Для публикации нужен доступ materials:manage: чтение, создание, изменение и удаление материалов. materials:read разрешает только чтение. Перед подтверждением проверьте запрошенные права. Отозвать подключение можно в разделе «Облачные подключения».",
+    "es": "Publicar requiere materials:manage, que permite leer, crear, actualizar y eliminar materiales. materials:read solo permite leer. Revisa los permisos solicitados antes de aprobarlos. Puedes revocar la conexión en Conexiones en la nube.",
+    "fr": "La publication nécessite materials:manage, qui permet de lire, créer, modifier et supprimer des contenus. materials:read permet uniquement la lecture. Vérifiez les autorisations demandées avant de les approuver. Vous pouvez révoquer la connexion dans Connexions à distance."
+  },
+  "{quota} · {percent} of limit": {
+    "en": "{quota} · {percent} of limit",
+    "ru": "{quota} · {percent} лимита",
+    "es": "{quota} · {percent} del límite",
+    "fr": "{quota} · {percent} de la limite"
+  },
+  "Used / limit": {
+    "en": "Used / limit",
+    "ru": "Использовано / лимит",
+    "es": "Uso / límite",
+    "fr": "Utilisé / limite"
+  },
+  "Reserved storage covers operations in progress.": {
+    "en": "Reserved storage covers operations in progress.",
+    "ru": "Место резервируется для текущих операций.",
+    "es": "El espacio reservado cubre las operaciones en curso.",
+    "fr": "L’espace réservé couvre les opérations en cours."
+  },
+  "Access expires in (hours)": {
+    "en": "Access expires in (hours)",
+    "ru": "Доступ истекает через (часы)",
+    "es": "El acceso vence en (horas)",
+    "fr": "Le partage expire dans (heures)"
+  },
+  "Allow a registered device to submit a private application for your review. Intake expires automatically.": {
+    "en": "Allow a registered device to submit a private application for your review. Intake expires automatically.",
+    "ru": "Разрешите зарегистрированному устройству отправлять приватные приложения на проверку. Разрешение истекает автоматически.",
+    "es": "Permite que un dispositivo registrado envíe una aplicación privada para tu revisión. El permiso vence automáticamente.",
+    "fr": "Autorisez un appareil enregistré à soumettre une application privée pour validation. L’autorisation expire automatiquement."
+  },
+  "Allow intake": {
+    "en": "Allow intake",
+    "ru": "Разрешить отправку",
+    "es": "Permitir envíos",
+    "fr": "Autoriser les envois"
+  },
+  "Allow this device to apply updates for 7 days. Updates can access this application’s persistent storage.": {
+    "en": "Allow this device to apply updates for 7 days. Updates can access this application’s persistent storage.",
+    "ru": "Разрешить этому устройству применять обновления в течение 7 дней. Обновления получают доступ к постоянному хранилищу приложения.",
+    "es": "Permitir que este dispositivo instale actualizaciones durante 7 días. Las actualizaciones pueden acceder al almacenamiento persistente de la aplicación.",
+    "fr": "Autoriser cet appareil à appliquer des mises à jour pendant 7 jours. Elles peuvent accéder au stockage persistant de l’application."
+  },
+  "App usage": {
+    "en": "App usage",
+    "ru": "Квоты приложений",
+    "es": "Uso de aplicaciones",
+    "fr": "Utilisation des applications"
+  },
+  "App usage: {value} of the fullest quota": {
+    "en": "App usage: {value} of the fullest quota",
+    "ru": "Квоты приложений: самый заполненный лимит на {value}",
+    "es": "Uso de aplicaciones: {value} de la cuota más utilizada",
+    "fr": "Utilisation des applications : {value} du quota le plus utilisé"
+  },
+  "Application": {
+    "en": "Application",
+    "ru": "Приложение",
+    "es": "Aplicación",
+    "fr": "Application"
+  },
+  "Application capacity": {
+    "en": "Application capacity",
+    "ru": "Квоты приложений",
+    "es": "Capacidad de aplicaciones",
+    "fr": "Capacité des applications"
+  },
+  "Applications": {
+    "en": "Applications",
+    "ru": "Приложения",
+    "es": "Aplicaciones",
+    "fr": "Applications"
+  },
+  "Applications updated.": {
+    "en": "Applications updated.",
+    "ru": "Изменения применены.",
+    "es": "Cambios aplicados.",
+    "fr": "Modifications appliquées."
+  },
+  "Could not refresh applications.": {
+    "en": "Could not refresh applications.",
+    "ru": "Не удалось обновить список приложений.",
+    "es": "No se pudo actualizar la lista de aplicaciones.",
+    "fr": "Impossible d’actualiser la liste des applications."
+  },
+  "Discard changes": {
+    "en": "Discard changes",
+    "ru": "Отменить изменения",
+    "es": "Descartar cambios",
+    "fr": "Annuler les modifications"
+  },
+  "Access settings changed. Discard your edits to load the saved settings.": {
+    "en": "Access settings changed. Discard your edits to load the saved settings.",
+    "ru": "Настройки доступа изменились. Отмените правки, чтобы загрузить сохранённые настройки.",
+    "es": "La configuración de acceso cambió. Descarta tus cambios para cargar la configuración guardada.",
+    "fr": "Les paramètres d’accès ont changé. Annulez vos modifications pour charger les paramètres enregistrés."
+  },
+  "Application runner": {
+    "en": "Application runner",
+    "ru": "Среда выполнения",
+    "es": "Entorno de ejecución",
+    "fr": "Environnement d’exécution"
+  },
+  "New applications start as Only me unless you choose another access mode.": {
+    "en": "New applications start as Only me unless you choose another access mode.",
+    "ru": "Новые приложения доступны только вам, если не выбран другой режим доступа.",
+    "es": "Las aplicaciones nuevas solo son visibles para ti, salvo que elijas otro modo de acceso.",
+    "fr": "Les nouvelles applications ne sont visibles que par vous, sauf si vous choisissez un autre mode d’accès."
+  },
+  "Application hosting and resource limits are configured at deployment. Usage shows reserved capacity.": {
+    "en": "Application hosting and resource limits are configured at deployment. Usage shows reserved capacity.",
+    "ru": "Хостинг приложений и лимиты задаются при развёртывании. В разделе «Использование» видны зарезервированные ресурсы.",
+    "es": "El alojamiento de aplicaciones y los límites de recursos se configuran al desplegar el servicio. En Uso se muestran los recursos reservados.",
+    "fr": "L’hébergement des applications et les limites de ressources se configurent au déploiement. La section Utilisation affiche les ressources réservées."
+  },
+  "View usage": {
+    "en": "View usage",
+    "ru": "Посмотреть использование",
+    "es": "Ver uso",
+    "fr": "Voir l’utilisation"
+  },
+  "Apply update": {
+    "en": "Apply update",
+    "ru": "Применить обновление",
+    "es": "Aplicar actualización",
+    "fr": "Appliquer la mise à jour"
+  },
+  "CLI devices": {
+    "en": "CLI devices",
+    "ru": "Устройства CLI",
+    "es": "Dispositivos CLI",
+    "fr": "Appareils CLI"
+  },
+  "CPU (millicores)": {
+    "en": "CPU (millicores)",
+    "ru": "CPU (миллиядра)",
+    "es": "CPU (milinúcleos)",
+    "fr": "CPU (millicœurs)"
+  },
+  "CPU and memory show reserved capacity. Persistent storage remains allocated when an application stops.": {
+    "en": "CPU and memory show reserved capacity. Persistent storage remains allocated when an application stops.",
+    "ru": "CPU и память указаны в объёме зарезервированных ресурсов. Постоянное хранилище остаётся выделенным после остановки приложения.",
+    "es": "La CPU y la memoria indican la capacidad reservada. El almacenamiento persistente sigue asignado al detener una aplicación.",
+    "fr": "Le CPU et la mémoire indiquent la capacité réservée. Le stockage persistant reste alloué après l’arrêt d’une application."
+  },
+  "CPU reserved": {
+    "en": "CPU reserved",
+    "ru": "Зарезервировано CPU",
+    "es": "CPU reservada",
+    "fr": "CPU réservé"
+  },
+  "Close intake": {
+    "en": "Close intake",
+    "ru": "Закрыть приём",
+    "es": "Cerrar envíos",
+    "fr": "Fermer les envois"
+  },
+  "Ephemeral storage": {
+    "en": "Ephemeral storage",
+    "ru": "Временное хранилище",
+    "es": "Almacenamiento efímero",
+    "fr": "Stockage éphémère"
+  },
+  "Expires {date}": {
+    "en": "Expires {date}",
+    "ru": "Истекает {date}",
+    "es": "Vence el {date}",
+    "fr": "Expire le {date}"
+  },
+  "Intake allowed until {date}": {
+    "en": "Intake allowed until {date}",
+    "ru": "Отправка разрешена до {date}",
+    "es": "Envíos permitidos hasta {date}",
+    "fr": "Envois autorisés jusqu’au {date}"
+  },
+  "Intake closed": {
+    "en": "Intake closed",
+    "ru": "Приём закрыт",
+    "es": "Envíos cerrados",
+    "fr": "Envois fermés"
+  },
+  "Keep current": {
+    "en": "Keep current",
+    "ru": "Сохранить текущий срок",
+    "es": "Conservar el plazo actual",
+    "fr": "Conserver l’échéance actuelle"
+  },
+  "Last applied release": {
+    "en": "Last applied release",
+    "ru": "Последняя применённая версия",
+    "es": "Última versión aplicada",
+    "fr": "Dernière version appliquée"
+  },
+  "Manage access": {
+    "en": "Manage access",
+    "ru": "Управление доступом",
+    "es": "Gestionar acceso",
+    "fr": "Gérer l’accès"
+  },
+  "Memory (MiB)": {
+    "en": "Memory (MiB)",
+    "ru": "Память (МиБ)",
+    "es": "Memoria (MiB)",
+    "fr": "Mémoire (Mio)"
+  },
+  "Memory reserved": {
+    "en": "Memory reserved",
+    "ru": "Зарезервировано памяти",
+    "es": "Memoria reservada",
+    "fr": "Mémoire réservée"
+  },
+  "New application": {
+    "en": "New application",
+    "ru": "Новое приложение",
+    "es": "Nueva aplicación",
+    "fr": "Nouvelle application"
+  },
+  "No CLI devices registered.": {
+    "en": "No CLI devices registered.",
+    "ru": "Нет зарегистрированных устройств CLI.",
+    "es": "No hay dispositivos CLI registrados.",
+    "fr": "Aucun appareil CLI enregistré."
+  },
+  "No staged applications.": {
+    "en": "No staged applications.",
+    "ru": "Пока нет приложений.",
+    "es": "Todavía no hay aplicaciones.",
+    "fr": "Aucune application pour le moment."
+  },
+  "Open application": {
+    "en": "Open application",
+    "ru": "Открыть приложение",
+    "es": "Abrir aplicación",
+    "fr": "Ouvrir l’application"
+  },
+  "Password hint": {
+    "en": "Password hint",
+    "ru": "Подсказка к паролю",
+    "es": "Pista de contraseña",
+    "fr": "Indice de mot de passe"
+  },
+  "Persistent storage": {
+    "en": "Persistent storage",
+    "ru": "Постоянное хранилище",
+    "es": "Almacenamiento persistente",
+    "fr": "Stockage persistant"
+  },
+  "Persistent storage (MiB)": {
+    "en": "Persistent storage (MiB)",
+    "ru": "Постоянное хранилище (МиБ)",
+    "es": "Almacenamiento persistente (MiB)",
+    "fr": "Stockage persistant (Mio)"
+  },
+  "Replacing": {
+    "en": "Replacing",
+    "ru": "Обновляется",
+    "es": "Actualizándose",
+    "fr": "Mise à jour en cours"
+  },
+  "Revoke update permission": {
+    "en": "Revoke update permission",
+    "ru": "Отозвать право обновления",
+    "es": "Revocar permiso de actualización",
+    "fr": "Révoquer l’autorisation de mise à jour"
+  },
+  "Runner capacity is unavailable.": {
+    "en": "Runner capacity is unavailable.",
+    "ru": "Квоты раннера недоступны.",
+    "es": "La capacidad del ejecutor no está disponible.",
+    "fr": "La capacité de l’exécuteur est indisponible."
+  },
+  "Running": {
+    "en": "Running",
+    "ru": "Запущено",
+    "es": "En ejecución",
+    "fr": "En cours d’exécution"
+  },
+  "Running slots": {
+    "en": "Running slots",
+    "ru": "Слоты запуска",
+    "es": "Plazas de ejecución",
+    "fr": "Emplacements d’exécution"
+  },
+  "Saving access…": {
+    "en": "Saving access…",
+    "ru": "Сохраняем настройки доступа…",
+    "es": "Guardando el acceso…",
+    "fr": "Enregistrement de l’accès…"
+  },
+  "Set a new deadline": {
+    "en": "Set a new deadline",
+    "ru": "Задать новый срок",
+    "es": "Fijar un nuevo plazo",
+    "fr": "Fixer une nouvelle échéance"
+  },
+  "Short link": {
+    "en": "Short link",
+    "ru": "Короткая ссылка",
+    "es": "Enlace corto",
+    "fr": "Lien court"
+  },
+  "Start application": {
+    "en": "Start application",
+    "ru": "Запустить приложение",
+    "es": "Iniciar aplicación",
+    "fr": "Démarrer l’application"
+  },
+  "Start last applied release": {
+    "en": "Start last applied release",
+    "ru": "Запустить последнюю применённую версию",
+    "es": "Iniciar la última versión aplicada",
+    "fr": "Démarrer la dernière version appliquée"
+  },
+  "Starting": {
+    "en": "Starting",
+    "ru": "Запускается",
+    "es": "Iniciándose",
+    "fr": "Démarrage en cours"
+  },
+  "Stop": {
+    "en": "Stop",
+    "ru": "Остановить",
+    "es": "Detener",
+    "fr": "Arrêter"
+  },
+  "Stopped": {
+    "en": "Stopped",
+    "ru": "Остановлено",
+    "es": "Detenida",
+    "fr": "Arrêtée"
+  },
+  "Stopping": {
+    "en": "Stopping",
+    "ru": "Останавливается",
+    "es": "Deteniéndose",
+    "fr": "Arrêt en cours"
+  },
+  "Submitted by {device}": {
+    "en": "Submitted by {device}",
+    "ru": "Отправлено с устройства {device}",
+    "es": "Enviado por {device}",
+    "fr": "Soumis par {device}"
+  },
+  "Updates allowed for {device} until {date}.": {
+    "en": "Updates allowed for {device} until {date}.",
+    "ru": "Устройство {device} может обновлять приложение до {date}.",
+    "es": "Actualizaciones permitidas para {device} hasta {date}.",
+    "fr": "Mises à jour autorisées pour {device} jusqu’au {date}."
+  },
+  "Updating applications…": {
+    "en": "Updating applications…",
+    "ru": "Применяем изменения…",
+    "es": "Aplicando cambios…",
+    "fr": "Application des modifications…"
+  },
+  "Use 0 or at least {value} MiB.": {
+    "en": "Use 0 or at least {value} MiB.",
+    "ru": "Укажите 0 или не менее {value} МиБ.",
+    "es": "Indica 0 o al menos {value} MiB.",
+    "fr": "Indiquez 0 ou au moins {value} Mio."
+  },
+  "{cpu} millicores · {memory} MiB RAM · {storage}": {
+    "en": "{cpu} millicores · {memory} MiB RAM · {storage}",
+    "ru": "{cpu} миллиядер · {memory} МиБ ОЗУ · {storage}",
+    "es": "{cpu} milinúcleos · {memory} MiB de RAM · {storage}",
+    "fr": "{cpu} millicœurs · {memory} Mio de RAM · {storage}"
+  },
+  "{name} (resume draft)": {
+    "en": "{name} (resume draft)",
+    "ru": "{name} (продолжить черновик)",
+    "es": "{name} (retomar borrador)",
+    "fr": "{name} (reprendre le brouillon)"
+  },
+  "{value} MiB storage": {
+    "en": "{value} MiB storage",
+    "ru": "{value} МиБ хранилища",
+    "es": "{value} MiB de almacenamiento",
+    "fr": "{value} Mio de stockage"
+  },
+  "{value} millicores": {
+    "en": "{value} millicores",
+    "ru": "{value} миллиядер",
+    "es": "{value} milinúcleos",
+    "fr": "{value} millicœurs"
+  },
+  "{value} MiB": {
+    "en": "{value} MiB",
+    "ru": "{value} МиБ",
+    "es": "{value} MiB",
+    "fr": "{value} Mio"
+  },
+  "App usage unavailable": {
+    "en": "App usage unavailable",
+    "ru": "Сводка по квотам приложений недоступна",
+    "es": "Uso de aplicaciones no disponible",
+    "fr": "Utilisation des applications indisponible"
+  },
+  "Could not refresh capacity. The displayed values may be out of date.": {
+    "en": "Could not refresh capacity. The displayed values may be out of date.",
+    "ru": "Не удалось обновить квоты. Отображаемые значения могли устареть.",
+    "es": "No se pudo actualizar la capacidad. Los valores mostrados pueden estar desactualizados.",
+    "fr": "Impossible d’actualiser la capacité. Les valeurs affichées peuvent être obsolètes."
+  },
+  "Application details": {
+    "en": "Application details",
+    "ru": "Детали приложения",
+    "es": "Detalles de la aplicación",
+    "fr": "Détails de l’application"
+  },
+  "Releases": {
+    "en": "Releases",
+    "ru": "Релизы",
+    "es": "Versiones",
+    "fr": "Versions"
+  },
+  "Ready to start": {
+    "en": "Ready to start",
+    "ru": "Готово к запуску",
+    "es": "Lista para iniciar",
+    "fr": "Prête à démarrer"
+  },
+  "Start": {
+    "en": "Start",
+    "ru": "Запустить",
+    "es": "Iniciar",
+    "fr": "Démarrer"
+  },
+  "Review and start": {
+    "en": "Review and start",
+    "ru": "Проверить и запустить",
+    "es": "Revisar e iniciar",
+    "fr": "Vérifier et démarrer"
+  },
+  "Update ready for review": {
+    "en": "Update ready for review",
+    "ru": "Проверить обновление",
+    "es": "Revisar actualización",
+    "fr": "Vérifier la mise à jour"
+  },
+  "Release ready for review": {
+    "en": "Release ready for review",
+    "ru": "Проверить релиз",
+    "es": "Revisar la versión",
+    "fr": "Vérifier la version"
+  },
+  "Resume draft": {
+    "en": "Resume draft",
+    "ru": "Продолжить черновик",
+    "es": "Continuar borrador",
+    "fr": "Reprendre le brouillon"
+  },
+  "Runtime": {
+    "en": "Runtime",
+    "ru": "Состояние приложения",
+    "es": "Estado de ejecución",
+    "fr": "État d’exécution"
+  },
+  "Review release": {
+    "en": "Review release",
+    "ru": "Проверить релиз",
+    "es": "Revisar la versión",
+    "fr": "Vérifier la version"
+  },
+  "Approve and start": {
+    "en": "Approve and start",
+    "ru": "Подтвердить и запустить",
+    "es": "Aprobar e iniciar",
+    "fr": "Approuver et démarrer"
+  },
+  "Device updates": {
+    "en": "Device updates",
+    "ru": "Обновления с устройства",
+    "es": "Actualizaciones desde el dispositivo",
+    "fr": "Mises à jour depuis l’appareil"
+  },
+  "Start failed": {
+    "en": "Start failed",
+    "ru": "Ошибка запуска",
+    "es": "Error de inicio",
+    "fr": "Échec du démarrage"
+  },
+  "Upload build": {
+    "en": "Upload build",
+    "ru": "Загрузить сборку",
+    "es": "Subir compilación",
+    "fr": "Importer une version"
+  },
+  "Upload new build": {
+    "en": "Upload new build",
+    "ru": "Загрузить новую сборку",
+    "es": "Subir nueva compilación",
+    "fr": "Importer une nouvelle version"
+  },
+  "Upload application build": {
+    "en": "Upload application build",
+    "ru": "Загрузить сборку приложения",
+    "es": "Subir compilación de la aplicación",
+    "fr": "Importer une version de l’application"
+  },
+  "Build archive": {
+    "en": "Build archive",
+    "ru": "Архив сборки",
+    "es": "Archivo de la compilación",
+    "fr": "Archive de la version"
+  },
+  "Choose a build archive up to {value} MiB.": {
+    "en": "Choose a build archive up to {value} MiB.",
+    "ru": "Выберите архив сборки размером до {value} МиБ.",
+    "es": "Selecciona un archivo de compilación de hasta {value} MiB.",
+    "fr": "Sélectionnez une archive de version de {value} Mio au maximum."
+  },
+  "Verifying and sending the build…": {
+    "en": "Verifying and sending the build…",
+    "ru": "Проверяем и отправляем сборку…",
+    "es": "Verificando y enviando la compilación…",
+    "fr": "Vérification et envoi de la version…"
+  },
+  "Upload a container image as a .tar archive.": {
+    "en": "Upload a container image as a .tar archive.",
+    "ru": "Загрузите образ контейнера в архиве .tar.",
+    "es": "Sube una imagen de contenedor como archivo .tar.",
+    "fr": "Importez une image de conteneur dans une archive .tar."
+  },
+  "Build pending review": {
+    "en": "Build pending review",
+    "ru": "Сборка на проверке",
+    "es": "Compilación pendiente de revisión",
+    "fr": "Version en attente de validation"
+  },
+  "Last failed attempt · {date}": {
+    "en": "Last failed attempt · {date}",
+    "ru": "Последняя неудачная попытка · {date}",
+    "es": "Último intento fallido · {date}",
+    "fr": "Dernière tentative échouée · {date}"
+  },
+  "There is not enough CPU for this application ({limit} millicores total). Stop a running application to free CPU.": {
+    "en": "There is not enough CPU for this application ({limit} millicores total). Stop a running application to free CPU.",
+    "ru": "Для приложения недостаточно CPU (всего {limit} миллиядер). Остановите работающие приложения, чтобы высвободить CPU.",
+    "es": "No hay CPU suficiente para esta aplicación ({limit} milinúcleos en total). Detén una aplicación para liberar CPU.",
+    "fr": "Le CPU disponible est insuffisant pour cette application ({limit} millicœurs au total). Arrêtez une application pour libérer du CPU."
+  },
+  "There is not enough memory for this application ({limit} MiB total). Stop a running application to free memory.": {
+    "en": "There is not enough memory for this application ({limit} MiB total). Stop a running application to free memory.",
+    "ru": "Для приложения недостаточно памяти (всего {limit} МиБ). Остановите работающие приложения, чтобы высвободить память.",
+    "es": "No hay memoria suficiente para esta aplicación ({limit} MiB en total). Detén una aplicación para liberar memoria.",
+    "fr": "La mémoire disponible est insuffisante pour cette application ({limit} Mio au total). Arrêtez une application pour libérer de la mémoire."
+  },
+  "There is not enough persistent storage ({limit} MiB total). Review storage in Usage or ask the operator to increase capacity.": {
+    "en": "There is not enough persistent storage ({limit} MiB total). Review storage in Usage or ask the operator to increase capacity.",
+    "ru": "Недостаточно постоянного хранилища (всего {limit} МиБ). Проверьте хранилище в разделе «Использование» или попросите оператора увеличить ёмкость.",
+    "es": "No hay suficiente almacenamiento persistente ({limit} MiB en total). Revisa el almacenamiento en Uso o pide al operador que aumente la capacidad.",
+    "fr": "Le stockage persistant est insuffisant ({limit} Mio au total). Consultez le stockage dans Utilisation ou demandez à l’opérateur d’augmenter la capacité."
+  },
+  "There is not enough persistent storage. Review storage in Usage or ask the operator to increase capacity.": {
+    "en": "There is not enough persistent storage. Review storage in Usage or ask the operator to increase capacity.",
+    "ru": "Недостаточно постоянного хранилища. Проверьте хранилище в разделе «Использование» или попросите оператора увеличить ёмкость.",
+    "es": "No hay suficiente almacenamiento persistente. Revisa el almacenamiento en Uso o pide al operador que aumente la capacidad.",
+    "fr": "Le stockage persistant est insuffisant. Consultez le stockage dans Utilisation ou demandez à l’opérateur d’augmenter la capacité."
+  },
+  "There is not enough capacity for this application. Open Usage to check the limits.": {
+    "en": "There is not enough capacity for this application. Open Usage to check the limits.",
+    "ru": "Для приложения недостаточно ресурсов. Проверьте лимиты в разделе «Использование».",
+    "es": "No hay recursos suficientes para esta aplicación. Abre Uso para consultar los límites.",
+    "fr": "Les ressources disponibles sont insuffisantes pour cette application. Ouvrez Utilisation pour consulter les limites."
+  },
+  "The runner’s application catalog is full. Ask the operator to review capacity.": {
+    "en": "The runner’s application catalog is full. Ask the operator to review capacity.",
+    "ru": "Каталог среды запуска переполнен. Попросите оператора проверить ёмкость.",
+    "es": "El catálogo del entorno de ejecución está lleno. Pide al operador que revise la capacidad.",
+    "fr": "Le catalogue de l’environnement d’exécution est plein. Demandez à l’opérateur de vérifier la capacité."
+  },
+  "This build is no longer available. Upload it again before starting the application.": {
+    "en": "This build is no longer available. Upload it again before starting the application.",
+    "ru": "Эта сборка больше недоступна. Загрузите её снова перед запуском приложения.",
+    "es": "Esta compilación ya no está disponible. Vuelve a subirla antes de iniciar la aplicación.",
+    "fr": "Cette version est indisponible. Importez-la de nouveau avant de démarrer l’application."
+  },
+  "The runner rejected this build archive. Export a compatible container image as a .tar archive and try again.": {
+    "en": "The runner rejected this build archive. Export a compatible container image as a .tar archive and try again.",
+    "ru": "Среда запуска отклонила архив сборки. Экспортируйте совместимый образ контейнера в архив .tar и повторите попытку.",
+    "es": "El entorno de ejecución rechazó el archivo. Exporta una imagen de contenedor compatible como archivo .tar y vuelve a intentarlo.",
+    "fr": "L’environnement d’exécution a refusé cette archive. Exportez une image de conteneur compatible au format .tar, puis réessayez."
+  },
+  "There is not enough space to store this build. Ask the operator to free build storage or increase capacity.": {
+    "en": "There is not enough space to store this build. Ask the operator to free build storage or increase capacity.",
+    "ru": "Недостаточно места для сохранения сборки. Попросите оператора освободить место для сборок или увеличить ёмкость.",
+    "es": "No hay espacio suficiente para guardar esta compilación. Pide al operador que libere espacio o aumente la capacidad.",
+    "fr": "L’espace de stockage est insuffisant pour cette version. Demandez à l’opérateur de libérer de l’espace ou d’augmenter la capacité."
+  },
+  "The application or build changed. Review the current release and try again.": {
+    "en": "The application or build changed. Review the current release and try again.",
+    "ru": "Приложение или сборка изменились. Проверьте текущую версию и повторите попытку.",
+    "es": "La aplicación o la compilación ha cambiado. Revisa la versión actual y vuelve a intentarlo.",
+    "fr": "L’application ou sa version a changé. Vérifiez la version actuelle et réessayez."
+  },
+  "This request conflicts with an earlier attempt. Review the current draft or release before trying again.": {
+    "en": "This request conflicts with an earlier attempt. Review the current draft or release before trying again.",
+    "ru": "Этот запрос конфликтует с предыдущей попыткой. Проверьте текущий черновик или версию перед повтором.",
+    "es": "Esta solicitud entra en conflicto con un intento anterior. Revisa el borrador o la versión actual antes de volver a intentarlo.",
+    "fr": "Cette demande entre en conflit avec une tentative précédente. Vérifiez le brouillon ou la version actuelle avant de réessayer."
+  },
+  "The runner could not start the application. Try again or ask the operator to check the runner.": {
+    "en": "The runner could not start the application. Try again or ask the operator to check the runner.",
+    "ru": "Среда запуска не смогла запустить приложение. Повторите попытку или попросите оператора проверить среду.",
+    "es": "El entorno de ejecución no pudo iniciar la aplicación. Vuelve a intentarlo o pide al operador que compruebe el entorno.",
+    "fr": "L’environnement d’exécution n’a pas pu démarrer l’application. Réessayez ou demandez à l’opérateur de vérifier cet environnement."
+  },
+  "The application did not become ready. Check the build and its health endpoint before trying again.": {
+    "en": "The application did not become ready. Check the build and its health endpoint before trying again.",
+    "ru": "Приложение не прошло проверку готовности. Проверьте сборку и её эндпоинт проверки состояния, затем повторите попытку.",
+    "es": "La aplicación no pasó la comprobación de disponibilidad. Revisa la compilación y su endpoint de estado antes de volver a intentarlo.",
+    "fr": "L’application n’a pas passé le contrôle de disponibilité. Vérifiez la version et son point de contrôle avant de réessayer."
+  },
+  "Publish could not confirm that the application stopped. If it is still stopping, use Retry stop.": {
+    "en": "Publish could not confirm that the application stopped. If it is still stopping, use Retry stop.",
+    "ru": "Publish не смог подтвердить остановку приложения. Если оно ещё останавливается, нажмите «Повторить остановку».",
+    "es": "Publish no pudo confirmar que la aplicación se hubiera detenido. Si aún se está deteniendo, pulsa «Reintentar detención».",
+    "fr": "Publish n’a pas pu confirmer l’arrêt de l’application. Si elle est toujours en cours d’arrêt, cliquez sur « Réessayer l’arrêt »."
+  },
+  "Publish could not reach the application runner. Try again shortly. If this continues, contact the operator.": {
+    "en": "Publish could not reach the application runner. Try again shortly. If this continues, contact the operator.",
+    "ru": "Publish не удалось связаться со средой запуска приложений. Повторите попытку чуть позже. Если проблема сохраняется, обратитесь к оператору.",
+    "es": "Publish no pudo conectarse al entorno de ejecución. Vuelve a intentarlo en breve. Si el problema persiste, contacta con el operador.",
+    "fr": "Publish n’a pas pu joindre l’environnement d’exécution. Réessayez dans un instant. Si le problème persiste, contactez l’opérateur."
+  },
+  "Publish could not confirm the result from the runner. Check the application’s status before trying again.": {
+    "en": "Publish could not confirm the result from the runner. Check the application’s status before trying again.",
+    "ru": "Publish не смог подтвердить результат операции. Проверьте состояние приложения перед повтором.",
+    "es": "Publish no pudo confirmar el resultado del entorno de ejecución. Comprueba el estado de la aplicación antes de volver a intentarlo.",
+    "fr": "Publish n’a pas pu confirmer le résultat de l’opération. Vérifiez l’état de l’application avant de réessayer."
+  },
+  "The application is already starting, updating or stopping. Wait for it to finish, then try again.": {
+    "en": "The application is already starting, updating or stopping. Wait for it to finish, then try again.",
+    "ru": "Приложение уже запускается, обновляется или останавливается. Дождитесь завершения операции и повторите попытку.",
+    "es": "La aplicación se está iniciando, actualizando o deteniendo. Espera a que termine la operación y vuelve a intentarlo.",
+    "fr": "L’application est en cours de démarrage, de mise à jour ou d’arrêt. Attendez la fin de l’opération, puis réessayez."
+  },
+  "The application catalog is full. Wait for an unused draft to expire or ask the operator to review the limit.": {
+    "en": "The application catalog is full. Wait for an unused draft to expire or ask the operator to review the limit.",
+    "ru": "Каталог приложений заполнен. Дождитесь истечения срока неиспользуемого черновика или попросите оператора проверить лимит.",
+    "es": "El catálogo de aplicaciones está lleno. Espera a que caduque un borrador sin usar o pide al operador que revise el límite.",
+    "fr": "Le catalogue des applications est plein. Attendez l’expiration d’un brouillon inutilisé ou demandez à l’opérateur de vérifier la limite."
+  },
+  "The build history for this application is full. Ask the operator to review retained builds.": {
+    "en": "The build history for this application is full. Ask the operator to review retained builds.",
+    "ru": "История сборок приложения заполнена. Попросите оператора проверить сохранённые сборки.",
+    "es": "El historial de compilaciones de esta aplicación está lleno. Pide al operador que revise las compilaciones conservadas.",
+    "fr": "L’historique des versions de cette application est plein. Demandez à l’opérateur de vérifier les versions conservées."
+  },
+  "This draft is no longer active. Select an active draft or start a new one.": {
+    "en": "This draft is no longer active. Select an active draft or start a new one.",
+    "ru": "Этот черновик больше не активен. Выберите действующий черновик или создайте новый.",
+    "es": "Este borrador ya no está activo. Selecciona otro borrador activo o crea uno nuevo.",
+    "fr": "Ce brouillon est inactif. Sélectionnez un brouillon actif ou créez-en un."
+  },
+  "Too many drafts have been created recently. Wait for unused drafts to expire before creating another.": {
+    "en": "Too many drafts have been created recently. Wait for unused drafts to expire before creating another.",
+    "ru": "За последнее время создано слишком много черновиков. Дождитесь истечения срока неиспользуемых черновиков.",
+    "es": "Se han creado demasiados borradores recientemente. Espera a que caduquen los que no usas antes de crear otro.",
+    "fr": "Trop de brouillons ont été créés récemment. Attendez l’expiration des brouillons inutilisés avant d’en créer un autre."
+  },
+  "This device connection is no longer active. Review it in Connection.": {
+    "en": "This device connection is no longer active. Review it in Connection.",
+    "ru": "Подключение этого устройства больше не активно. Проверьте его в разделе «Подключение».",
+    "es": "La conexión de este dispositivo ya no está activa. Revísala en Conexión.",
+    "fr": "La connexion de cet appareil est inactive. Vérifiez-la dans Connexion."
+  },
+  "Another build is being uploaded. Wait for that upload to finish, then try again.": {
+    "en": "Another build is being uploaded. Wait for that upload to finish, then try again.",
+    "ru": "Другая сборка уже загружается. Дождитесь завершения загрузки и повторите попытку.",
+    "es": "Se está subiendo otra compilación. Espera a que termine la subida y vuelve a intentarlo.",
+    "fr": "Une autre version est en cours d’importation. Attendez la fin du transfert, puis réessayez."
+  },
+  "The build upload could not be confirmed. Retry with the same archive.": {
+    "en": "The build upload could not be confirmed. Retry with the same archive.",
+    "ru": "Не удалось подтвердить загрузку сборки. Повторите попытку с тем же архивом.",
+    "es": "No se pudo confirmar la subida de la compilación. Vuelve a intentarlo con el mismo archivo.",
+    "fr": "L’importation n’a pas pu être confirmée. Réessayez avec la même archive."
+  },
+  "Access settings changed. Review the saved settings before trying again.": {
+    "en": "Access settings changed. Review the saved settings before trying again.",
+    "ru": "Настройки доступа изменились. Проверьте сохранённые настройки перед повтором.",
+    "es": "Los ajustes de acceso cambiaron. Revisa los ajustes guardados antes de volver a intentarlo.",
+    "fr": "Les paramètres d’accès ont changé. Vérifiez les paramètres enregistrés avant de réessayer."
+  },
+  "A resource value is outside the allowed range. Check the CPU, memory and storage fields.": {
+    "en": "A resource value is outside the allowed range. Check the CPU, memory and storage fields.",
+    "ru": "Одно из значений вне допустимого диапазона. Проверьте поля CPU, памяти и хранилища.",
+    "es": "Un valor está fuera del rango permitido. Revisa los campos de CPU, memoria y almacenamiento.",
+    "fr": "Une valeur est hors de la plage autorisée. Vérifiez les champs CPU, mémoire et stockage."
+  },
+  "This short link is already in use. Choose another name.": {
+    "en": "This short link is already in use. Choose another name.",
+    "ru": "Эта короткая ссылка уже занята. Выберите другое имя.",
+    "es": "Este enlace corto ya está en uso. Elige otro nombre.",
+    "fr": "Ce lien court est déjà utilisé. Choisissez un autre nom."
+  },
+  "Choose a valid access expiry.": {
+    "en": "Choose a valid access expiry.",
+    "ru": "Укажите допустимый срок действия доступа.",
+    "es": "Elige un plazo de acceso válido.",
+    "fr": "Choisissez une durée d’accès valide."
+  },
+  "Enter a password for this link.": {
+    "en": "Enter a password for this link.",
+    "ru": "Введите пароль для этой ссылки.",
+    "es": "Introduce una contraseña para este enlace.",
+    "fr": "Saisissez un mot de passe pour ce lien."
+  },
+  "Enter a valid link password.": {
+    "en": "Enter a valid link password.",
+    "ru": "Введите допустимый пароль для ссылки.",
+    "es": "Introduce una contraseña válida para el enlace.",
+    "fr": "Saisissez un mot de passe de lien valide."
+  },
+  "Starting application…": {
+    "en": "Starting application…",
+    "ru": "Запускаем приложение…",
+    "es": "Iniciando la aplicación…",
+    "fr": "Démarrage de l’application…"
+  },
+  "Applying update…": {
+    "en": "Applying update…",
+    "ru": "Применяем обновление…",
+    "es": "Aplicando la actualización…",
+    "fr": "Application de la mise à jour…"
+  },
+  "Stopping application…": {
+    "en": "Stopping application…",
+    "ru": "Останавливаем приложение…",
+    "es": "Deteniendo la aplicación…",
+    "fr": "Arrêt de l’application…"
+  },
+  "Choose a smaller build archive and try again.": {
+    "en": "Choose a smaller build archive and try again.",
+    "ru": "Выберите архив сборки меньшего размера и повторите попытку.",
+    "es": "Elige un archivo más pequeño y vuelve a intentarlo.",
+    "fr": "Choisissez une archive plus petite et réessayez."
+  },
+  "Could not confirm the application’s state. Check its status before trying again.": {
+    "en": "Could not confirm the application’s state. Check its status before trying again.",
+    "ru": "Не удалось подтвердить состояние приложения. Проверьте его перед повтором.",
+    "es": "No se pudo confirmar el estado de la aplicación. Compruébalo antes de volver a intentarlo.",
+    "fr": "L’état de l’application n’a pas pu être confirmé. Vérifiez-le avant de réessayer."
+  },
+  "This application or build is no longer available. Refresh the catalog and choose again.": {
+    "en": "This application or build is no longer available. Refresh the catalog and choose again.",
+    "ru": "Приложение или сборка больше недоступны. Обновите каталог и выберите снова.",
+    "es": "Esta aplicación o compilación ya no está disponible. Actualiza el catálogo y vuelve a elegirla.",
+    "fr": "L’application ou sa version est indisponible. Actualisez le catalogue et sélectionnez à nouveau."
+  },
+  "Could not complete the request. Review the application and try again.": {
+    "en": "Could not complete the request. Review the application and try again.",
+    "ru": "Не удалось выполнить запрос. Проверьте состояние приложения и повторите попытку.",
+    "es": "No se pudo completar la solicitud. Revisa la aplicación y vuelve a intentarlo.",
+    "fr": "La demande a échoué. Vérifiez l’application et réessayez."
+  },
+  "Retry stop": {
+    "en": "Retry stop",
+    "ru": "Повторить остановку",
+    "es": "Reintentar detención",
+    "fr": "Réessayer l’arrêt"
+  },
+  "The build catalog is full. Ask the operator to review retained builds.": {
+    "en": "The build catalog is full. Ask the operator to review retained builds.",
+    "ru": "Каталог сборок заполнен. Попросите оператора проверить сохранённые сборки.",
+    "es": "El catálogo de compilaciones está lleno. Pide al operador que revise las compilaciones conservadas.",
+    "fr": "Le catalogue des versions est plein. Demandez à l’opérateur de vérifier les versions conservées."
+  },
+  "{name} · {message}": {
+    "en": "{name} · {message}",
+    "ru": "{name} · {message}",
+    "es": "{name} · {message}",
+    "fr": "{name} · {message}"
+  },
+  "The limit is {limit} running at a time. Stop a running application to start another.": {
+    "en": "The limit is {limit} running at a time. Stop a running application to start another.",
+    "ru": "Одновременно могут работать не более {limit}. Остановите одно приложение, чтобы запустить другое.",
+    "es": "Se pueden ejecutar hasta {limit} a la vez. Detén una aplicación para iniciar otra.",
+    "fr": "Au maximum {limit} peuvent fonctionner en même temps. Arrêtez une application pour en lancer une autre."
+  },
+  "View running applications": {
+    "en": "View running applications",
+    "ru": "Показать работающие приложения",
+    "es": "Ver aplicaciones en ejecución",
+    "fr": "Voir les applications en cours d’exécution"
+  },
+  "Open releases": {
+    "en": "Open releases",
+    "ru": "Открыть сборки",
+    "es": "Abrir versiones",
+    "fr": "Ouvrir les versions"
+  },
+  "Could not change app draft access.": {
+    "en": "Could not change app draft access.",
+    "ru": "Не удалось изменить доступ к черновикам приложений.",
+    "es": "No se pudo cambiar el acceso a borradores de aplicaciones.",
+    "fr": "Impossible de modifier l’accès aux brouillons d’applications."
+  },
+  "Checking app draft access…": {
+    "en": "Checking app draft access…",
+    "ru": "Проверяем доступ к черновикам приложений…",
+    "es": "Comprobando el acceso a borradores de aplicaciones…",
+    "fr": "Vérification de l’accès aux brouillons d’applications…"
+  },
+  "Could not confirm app draft access. Check its status before trying again.": {
+    "en": "Could not confirm app draft access. Check its status before trying again.",
+    "ru": "Не удалось подтвердить доступ к черновикам приложений. Проверьте его состояние перед повторной попыткой.",
+    "es": "No se pudo confirmar el acceso a borradores. Comprueba su estado antes de volver a intentarlo.",
+    "fr": "Impossible de confirmer l’accès aux brouillons. Vérifiez son état avant de réessayer."
+  },
+  "Review the current app draft access before trying again.": {
+    "en": "Review the current app draft access before trying again.",
+    "ru": "Проверьте текущий доступ к черновикам перед повторной попыткой.",
+    "es": "Revisa el acceso actual a borradores antes de volver a intentarlo.",
+    "fr": "Vérifiez l’accès actuel aux brouillons avant de réessayer."
+  }
+}

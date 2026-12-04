@@ -1,0 +1,27 @@
+{
+  "hosts": ["unix:///run/minder-publish-runner/docker.sock"],
+  "group": "root",
+  "data-root": "/var/lib/minder-publish-runner/engine/docker",
+  "exec-root": "/run/minder-publish-runner/docker",
+  "pidfile": "/run/minder-publish-runner/docker.pid",
+  "containerd": "/run/minder-publish-runner/containerd.sock",
+  "containerd-namespace": "publishapps",
+  "containerd-plugins-namespace": "publishapps-plugins",
+  "cgroup-parent": "minder-publish-apps.slice",
+  "exec-opts": ["native.cgroupdriver=systemd"],
+  "runtimes": {
+    "runsc": {
+      "path": "/opt/minder-publish-runner/bin/runsc",
+      "runtimeArgs": ["--platform=systrap", "--network=none"]
+    }
+  },
+  "default-runtime": "runsc",
+  "bridge": "none",
+  "iptables": false,
+  "ip6tables": false,
+  "ip-forward": false,
+  "ip-masq": false,
+  "userland-proxy": false,
+  "log-driver": "local",
+  "log-opts": {"max-size": "256k", "max-file": "2"}
+}

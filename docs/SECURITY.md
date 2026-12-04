@@ -374,6 +374,13 @@ Before making a build available to untrusted visitors, record executed checks fo
 - Clean wheel installation outside the checkout, packaged resources, consistent
   backup/restore, restored-credential revocation, a later tombstone ledger and
   a legacy migration rehearsal with rollback data retained.
+- With Applications enabled, verify the mutually authenticated runner, execution
+  origin, first-start approval, scoped updates, resource limits and durable
+  storage boundaries. Test that deleting an app closes every address, frees
+  its runtime and data, preserves shared builds and survives a lost response
+  or restart. Rehearse restoring an older controller and runner checkpoint
+  with a current, signed app-removal ledger. The standard Compose profile
+  serves files and sites with Applications disabled.
 
 Record the exact build, test environment and result for each check in the release
 review. Verify browser behavior in the relevant engines and rehearse restoration of

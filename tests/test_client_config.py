@@ -302,6 +302,33 @@ def test_duration_overflow_keeps_cli_json_error_envelope(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "invalid_expiry"
 
 
+def test_cli_preserves_machine_error_and_formats_human_action(monkeypatch, capsys):
+    def reject(args):
+        raise ClientError(
+            "publication_exists", "This link name is already in use.",
+            status=409, field="name", action="change_key",
+        )
+
+    monkeypatch.setattr(cli, "run", reject)
+    assert cli.main(["list"]) == 5
+    presented = capsys.readouterr()
+    assert presented.out == ""
+    assert presented.err.splitlines() == [
+        "Error: This link name is already in use.",
+        "Choose another link name.",
+    ]
+    assert cli.main(["list", "--json"]) == 5
+    machine = capsys.readouterr()
+    assert machine.err == ""
+    assert json.loads(machine.out)["error"] == {
+        "code": "publication_exists",
+        "detail": "This link name is already in use.",
+        "status": 409,
+        "field": "name",
+        "action": "change_key",
+    }
+
+
 def test_cli_upload_status_maps_only_to_read_endpoint(monkeypatch, capsys):
     requested = []
 

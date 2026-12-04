@@ -265,6 +265,100 @@ def test_non_json_error_does_not_reflect_response_body_or_credentials():
     )
 
 
+@pytest.mark.parametrize(
+    "problem",
+    [
+        {"detail": "private proxy diagnostic"},
+        {"code": ["private proxy diagnostic"]},
+        {"code": "publication_exists", "field": {}, "detail": "private proxy diagnostic"},
+        {"code": "publication_exists", "status": 404, "detail": "private proxy diagnostic"},
+    ],
+)
+def test_malformed_commit_rejection_preserves_the_upload(problem):
+    calls = []
+
+    def transport(request):
+        calls.append(request.method)
+        return httpx.Response(409, json=problem)
+
+    with PublishClient(
+        "https://example.test", "device-token", transport=httpx.MockTransport(transport)
+    ) as client:
+        with pytest.raises(ClientError) as raised:
+            client.commit_upload("existing-upload")
+    assert raised.value.code == "unknown_outcome"
+    assert raised.value.actual == {"upload_id": "existing-upload"}
+    assert "private proxy diagnostic" not in str(raised.value)
+    assert calls == ["POST"]
+
+
+def test_download_problem_uses_the_same_structured_failure(tmp_path):
+    problem = {"code": "file_limit", "field": "bytes", "actual": 121, "limit": 120}
+    with PublishClient(
+        "https://example.test", "device-token",
+        transport=httpx.MockTransport(lambda request: httpx.Response(413, json=problem)),
+    ) as client:
+        with pytest.raises(ClientError) as reported:
+            client.download("some-id", tmp_path / "download.txt")
+    assert reported.value.as_dict() == problem | {
+        "detail": "The request exceeds the instance’s size limit.",
+        "status": 413,
+        "action": "Review the limits and choose a smaller input.",
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("operation", ("extend", "cancel", "create"))
+def test_lost_mutation_response_has_operation_specific_recovery(operation):
+    calls = []
+
+    def transport(request):
+        calls.append(request.method)
+        raise httpx.ReadTimeout("private diagnostic", request=request)
+
+    with PublishClient(
+        "https://example.test", "device-token", transport=httpx.MockTransport(transport)
+    ) as client:
+        with pytest.raises(ClientError) as reported:
+            if operation == "extend":
+                client.extend("material-id", 3600)
+            elif operation == "cancel":
+                client.cancel_file_upload("job-id")
+            else:
+                client.create_file_upload({"kind": "file"})
+    error = reported.value.as_dict()
+    assert error["code"] == "timeout" and reported.value.exit_code == 7
+    assert "whether" in error["detail"]
+    assert "private diagnostic" not in str(error)
+    assert len(calls) == 1
+    if operation == "extend":
+        assert "minder-publish info material-id --json" in error["action"]
+        assert "get_artifact" in error["action"]
+    elif operation == "cancel":
+        assert "get_file_upload" in error["action"] and "job-id" in error["action"]
+    else:
+        assert "expire before creating another" in error["action"]
+
+
+@pytest.mark.parametrize("delay", ("1", "30", "invalid proxy delay"))
+def test_limit_response_preserves_the_code_and_explains_wait_time(delay):
+    def transport(request):
+        return httpx.Response(429, json={"code": "rate_limited"}, headers={"Retry-After": delay})
+
+    with PublishClient(
+        "https://example.test", "device-token", transport=httpx.MockTransport(transport)
+    ) as client:
+        with pytest.raises(ClientError) as reported:
+            client.get("material-id")
+    assert reported.value.code == "rate_limited"
+    assert reported.value.status == 429
+    assert reported.value.action == {
+        "1": "Wait at least 1 second before trying again.",
+        "30": "Wait at least 30 seconds before trying again.",
+        "invalid proxy delay": "Wait before trying again.",
+    }[delay]
+
+
 def test_redirect_is_not_followed_with_device_credentials():
     calls = []
 

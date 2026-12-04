@@ -47,6 +47,15 @@
 .connection-management[open] > summary::before { transform: rotate(90deg); }
 .connection-management-content { padding: 0 22px 22px; }
 .connection-management-content h3 { font-size: 16px; margin: 22px 0 12px; }
+.connection-management-expanded { margin-top: 0; margin-block-end: var(--space-section); padding: clamp(16px, 3vw, 28px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.connection-management-expanded h2 { margin: 0; font-size: 20px; }
+.connection-management-expanded h3 { font-size: 16px; margin: 22px 0 12px; }
+.connection-management-expanded h3 + p { margin-block-start: 0; }
+.connection-managed-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.connection-managed-actions:empty { display: none; }
+.connection-managed-actions button { overflow-wrap: anywhere; }
+.connection-section-feedback { display: grid; justify-items: start; gap: 8px; }
+.connection-section-feedback > .callout { margin: 0; }
 .connection-managed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px 0; border-top: 1px solid var(--line); }
 .connection-managed-row strong { font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
 .connection-managed-row p { font-size: 12px; color: var(--muted); margin: 5px 0 0; overflow-wrap: anywhere; }
@@ -69,6 +78,7 @@
   .connection-phone, .connection-example { padding: 16px; }
   .connection-management > summary { padding: 16px; }
   .connection-management-content { padding: 0 16px 16px; }
+  .connection-management-expanded .connection-managed-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
 
 .connection-limits { display: inline; }

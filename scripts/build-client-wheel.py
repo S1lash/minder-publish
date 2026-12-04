@@ -76,13 +76,7 @@ def main() -> None:
         source = ROOT / "src"
         package = source / "minder_publish"
         boundary = runpy.run_path(str(package / "server/client_wheel.py"))
-        required = boundary["REQUIRED_CLIENT_FILES"]
-        optional = {
-            module.relative_to(source).as_posix()
-            for module in (package / "client").glob("*.py")
-            if boundary["is_client_module"](module.relative_to(source).as_posix())
-        }
-        for module in sorted(required | optional):
+        for module in sorted(boundary["REQUIRED_CLIENT_FILES"]):
             destination = project / "src" / module
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / module, destination)

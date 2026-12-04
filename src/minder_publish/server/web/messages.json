@@ -1,4 +1,16 @@
 {
+  "Link": {
+    "en": "Link",
+    "ru": "Ссылка",
+    "es": "Enlace",
+    "fr": "Lien"
+  },
+  "Dismiss message": {
+    "en": "Dismiss message",
+    "ru": "Закрыть сообщение",
+    "es": "Cerrar mensaje",
+    "fr": "Fermer le message"
+  },
   "Install the publishing skill": {
     "en": "Install the publishing skill",
     "ru": "Установите скилл публикации",
@@ -1253,11 +1265,11 @@
     "es": "Tema",
     "fr": "Thème"
   },
-  "This publication is unavailable.": {
-    "en": "This publication is unavailable.",
-    "ru": "Публикация недоступна.",
-    "es": "Esta publicación no está disponible.",
-    "fr": "Cette publication est indisponible."
+  "This link is unavailable.": {
+    "en": "This link is unavailable.",
+    "ru": "Эта ссылка недоступна.",
+    "es": "Este enlace no está disponible.",
+    "fr": "Ce lien est indisponible."
   },
   "This material is configured to download.": {
     "en": "This material is configured to download.",
@@ -3544,5 +3556,227 @@
     "ru": "Сохранить настройку адреса",
     "es": "Mantener el ajuste de la dirección",
     "fr": "Conserver le réglage de l’adresse"
+  },
+  "Retry": {
+    "en": "Retry",
+    "ru": "Повторить",
+    "es": "Reintentar",
+    "fr": "Réessayer"
+  },
+  "Revoked": {
+    "en": "Revoked",
+    "ru": "Отозван",
+    "es": "Revocado",
+    "fr": "Révoqué"
+  },
+  "Link status": {
+    "en": "Link status",
+    "ru": "Состояние ссылки",
+    "es": "Estado del enlace",
+    "fr": "État du lien"
+  },
+  "Reset filters": {
+    "en": "Reset filters",
+    "ru": "Сбросить фильтры",
+    "es": "Restablecer filtros",
+    "fr": "Réinitialiser les filtres"
+  },
+  "A link password is separate from your owner password.": {
+    "en": "A link password is separate from your owner password.",
+    "ru": "Пароль ссылки отличается от пароля владельца.",
+    "es": "La contraseña del enlace es distinta de tu contraseña de propietario.",
+    "fr": "Le mot de passe du lien est distinct de votre mot de passe propriétaire."
+  },
+  "After a number of hours": {
+    "en": "After a number of hours",
+    "ru": "Через несколько часов",
+    "es": "Después de unas horas",
+    "fr": "Après un certain nombre d’heures"
+  },
+  "New password (optional)": {
+    "en": "New password (optional)",
+    "ru": "Новый пароль (необязательно)",
+    "es": "Nueva contraseña (opcional)",
+    "fr": "Nouveau mot de passe (facultatif)"
+  },
+  "Check current state": {
+    "en": "Check current state",
+    "ru": "Проверить текущее состояние",
+    "es": "Comprobar el estado actual",
+    "fr": "Vérifier l’état actuel"
+  },
+  "Check status": {
+    "en": "Check status",
+    "ru": "Проверить статус",
+    "es": "Comprobar el estado",
+    "fr": "Vérifier l’état"
+  },
+  "Checking the current link…": {
+    "en": "Checking the current link…",
+    "ru": "Проверяем текущую ссылку…",
+    "es": "Comprobando el enlace actual…",
+    "fr": "Vérification du lien actuel…"
+  },
+  "Review the current link before saving again.": {
+    "en": "Review the current link before saving again.",
+    "ru": "Проверьте текущую ссылку, прежде чем сохранять снова.",
+    "es": "Revisa el enlace actual antes de volver a guardar.",
+    "fr": "Vérifiez le lien actuel avant d’enregistrer à nouveau."
+  },
+  "Could not confirm whether the change was saved. Check the current state before trying again.": {
+    "en": "Could not confirm whether the change was saved. Check the current state before trying again.",
+    "ru": "Не удалось подтвердить сохранение. Проверьте текущее состояние перед повторной попыткой.",
+    "es": "No se pudo confirmar el guardado. Comprueba el estado actual antes de volver a intentarlo.",
+    "fr": "Impossible de confirmer l’enregistrement. Vérifiez l’état actuel avant de réessayer."
+  },
+  "The change was saved. Refresh to see the latest information.": {
+    "en": "The change was saved. Refresh to see the latest information.",
+    "ru": "Изменение сохранено. Обновите страницу, чтобы увидеть результат.",
+    "es": "El cambio se guardó. Actualiza para ver el resultado.",
+    "fr": "La modification a été enregistrée. Actualisez la page pour voir le résultat."
+  },
+  "Checking publication status…": {
+    "en": "Checking publication status…",
+    "ru": "Проверяем статус публикации…",
+    "es": "Comprobando el estado de la publicación…",
+    "fr": "Vérification de l’état de la publication…"
+  },
+  "Publication status is still unknown. Check the status of this upload.": {
+    "en": "Publication status is still unknown. Check the status of this upload.",
+    "ru": "Пока неизвестно, опубликован ли материал. Проверьте статус этой загрузки.",
+    "es": "Aún se desconoce si se publicó el material. Comprueba el estado de esta carga.",
+    "fr": "Il est encore impossible de savoir si le contenu est publié. Vérifiez l’état de ce téléversement."
+  },
+  "Token creation could not be confirmed. Close this dialog and check your tokens before creating another.": {
+    "en": "Token creation could not be confirmed. Close this dialog and check your tokens before creating another.",
+    "ru": "Не удалось подтвердить создание токена. Закройте окно и проверьте список токенов перед созданием нового.",
+    "es": "No se pudo confirmar la creación del token. Cierra esta ventana y comprueba tus tokens antes de crear otro.",
+    "fr": "Impossible de confirmer la création du jeton. Fermez cette fenêtre et vérifiez vos jetons avant d’en créer un autre."
+  },
+  "The application authorization could not be completed. Start again from the application.": {
+    "en": "The application authorization could not be completed. Start again from the application.",
+    "ru": "Не удалось завершить авторизацию. Начните заново из приложения.",
+    "es": "No se pudo completar la autorización. Vuelve a iniciarla desde la aplicación.",
+    "fr": "Impossible de terminer l’autorisation. Relancez-la depuis l’application."
+  },
+  "Incorrect owner password. Try again.": {
+    "en": "Incorrect owner password. Try again.",
+    "ru": "Неверный пароль владельца. Попробуйте ещё раз.",
+    "es": "Contraseña de propietario incorrecta. Vuelve a intentarlo.",
+    "fr": "Mot de passe du propriétaire incorrect. Réessayez."
+  },
+  "Could not load statistics.": {
+    "en": "Could not load statistics.",
+    "ru": "Не удалось загрузить статистику.",
+    "es": "No se pudieron cargar las estadísticas.",
+    "fr": "Impossible de charger les statistiques."
+  },
+  "Could not refresh statistics. Showing data from {date}.": {
+    "en": "Could not refresh statistics. Showing data from {date}.",
+    "ru": "Не удалось обновить статистику. Показаны данные на {date}.",
+    "es": "No se pudieron actualizar las estadísticas. Se muestran los datos de {date}.",
+    "fr": "Impossible d’actualiser les statistiques. Données affichées au {date}."
+  },
+  "Could not save the statistics setting.": {
+    "en": "Could not save the statistics setting.",
+    "ru": "Не удалось сохранить настройку статистики.",
+    "es": "No se pudo guardar el ajuste de estadísticas.",
+    "fr": "Impossible d’enregistrer le réglage des statistiques."
+  },
+  "Checking whether the statistics setting was saved…": {
+    "en": "Checking whether the statistics setting was saved…",
+    "ru": "Проверяем, сохранилась ли настройка статистики…",
+    "es": "Comprobando si se guardó el ajuste de estadísticas…",
+    "fr": "Vérification de l’enregistrement du réglage des statistiques…"
+  },
+  "Could not confirm the statistics setting. Check its status before trying again.": {
+    "en": "Could not confirm the statistics setting. Check its status before trying again.",
+    "ru": "Не удалось подтвердить настройку статистики. Проверьте её состояние перед повторной попыткой.",
+    "es": "No se pudo confirmar el ajuste de estadísticas. Comprueba su estado antes de volver a intentarlo.",
+    "fr": "Impossible de confirmer le réglage des statistiques. Vérifiez son état avant de réessayer."
+  },
+  "The current statistics setting is shown below.": {
+    "en": "The current statistics setting is shown below.",
+    "ru": "Ниже показана текущая настройка статистики.",
+    "es": "El ajuste actual de estadísticas se muestra abajo.",
+    "fr": "Le réglage actuel des statistiques est affiché ci-dessous."
+  },
+  "Could not clear statistics.": {
+    "en": "Could not clear statistics.",
+    "ru": "Не удалось очистить статистику.",
+    "es": "No se pudieron borrar las estadísticas.",
+    "fr": "Impossible d’effacer les statistiques."
+  },
+  "Could not confirm whether statistics were cleared. Check the current statistics before clearing again.": {
+    "en": "Could not confirm whether statistics were cleared. Check the current statistics before clearing again.",
+    "ru": "Не удалось подтвердить очистку статистики. Проверьте текущие данные перед повторной попыткой.",
+    "es": "No se pudo confirmar el borrado. Comprueba las estadísticas actuales antes de volver a borrarlas.",
+    "fr": "Impossible de confirmer l’effacement. Vérifiez les statistiques actuelles avant de réessayer."
+  },
+  "Statistics are up to date. The earlier clear request could not be confirmed.": {
+    "en": "Statistics are up to date. The earlier clear request could not be confirmed.",
+    "ru": "Статистика обновлена. Подтвердить предыдущий запрос на очистку не удалось.",
+    "es": "Las estadísticas están al día. No se pudo confirmar la solicitud de borrado anterior.",
+    "fr": "Les statistiques sont à jour. La demande d’effacement précédente n’a pas pu être confirmée."
+  },
+  "Could not confirm your password. Try again.": {
+    "en": "Could not confirm your password. Try again.",
+    "ru": "Не удалось подтвердить пароль. Попробуйте ещё раз.",
+    "es": "No se pudo confirmar tu contraseña. Vuelve a intentarlo.",
+    "fr": "Impossible de confirmer votre mot de passe. Réessayez."
+  },
+  "Could not load cloud connections.": {
+    "en": "Could not load cloud connections.",
+    "ru": "Не удалось загрузить облачные подключения.",
+    "es": "No se pudieron cargar las conexiones en la nube.",
+    "fr": "Impossible de charger les connexions cloud."
+  },
+  "Could not load device tokens.": {
+    "en": "Could not load device tokens.",
+    "ru": "Не удалось загрузить токены устройств.",
+    "es": "No se pudieron cargar los tokens de dispositivos.",
+    "fr": "Impossible de charger les jetons d’appareils."
+  },
+  "Could not load setup instructions.": {
+    "en": "Could not load setup instructions.",
+    "ru": "Не удалось загрузить инструкции по настройке.",
+    "es": "No se pudieron cargar las instrucciones de configuración.",
+    "fr": "Impossible de charger les instructions de configuration."
+  },
+  "Could not load upload limits.": {
+    "en": "Could not load upload limits.",
+    "ru": "Не удалось загрузить лимиты загрузки.",
+    "es": "No se pudieron cargar los límites de carga.",
+    "fr": "Impossible de charger les limites de téléversement."
+  },
+  "Could not copy the link. Open the material to check its address.": {
+    "en": "Could not copy the link. Open the material to check its address.",
+    "ru": "Не удалось скопировать ссылку. Откройте материал, чтобы проверить его адрес.",
+    "es": "No se pudo copiar el enlace. Abre el material para comprobar su dirección.",
+    "fr": "Impossible de copier le lien. Ouvrez le contenu pour vérifier son adresse."
+  },
+  "Could not refresh materials. Try again.": {
+    "en": "Could not refresh materials. Try again.",
+    "ru": "Не удалось обновить материалы. Попробуйте ещё раз.",
+    "es": "No se pudieron actualizar los materiales. Vuelve a intentarlo.",
+    "fr": "Impossible d’actualiser les contenus. Réessayez."
+  },
+  "Checking whether the settings were saved…": {
+    "en": "Checking whether the settings were saved…",
+    "ru": "Проверяем, сохранились ли настройки…",
+    "es": "Comprobando si se guardaron los ajustes…",
+    "fr": "Vérification de l’enregistrement des réglages…"
+  },
+  "Could not save settings.": {
+    "en": "Could not save settings.",
+    "ru": "Не удалось сохранить настройки.",
+    "es": "No se pudieron guardar los ajustes.",
+    "fr": "Impossible d’enregistrer les réglages."
+  },
+  "The current version changed. Review it before publishing again.": {
+    "en": "The current version changed. Review it before publishing again.",
+    "ru": "Текущая версия изменилась. Проверьте её перед повторной публикацией.",
+    "es": "La versión actual cambió. Revísala antes de volver a publicar.",
+    "fr": "La version actuelle a changé. Vérifiez-la avant de publier à nouveau."
   }
 }

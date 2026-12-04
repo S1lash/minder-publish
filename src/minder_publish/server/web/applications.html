@@ -1,0 +1,72 @@
+<template id="applications-view">
+  <section class="apps-page" data-page="applications" aria-labelledby="view-title">
+    <p id="apps-status" role="status"></p>
+    <p id="apps-count" class="subtext" role="status" aria-atomic="true"></p>
+    <p id="apps-error" class="callout error" role="alert" hidden></p>
+    <div id="apps-catalog-error" class="callout warning" hidden>
+      <p role="status" data-i18n="Could not refresh applications.">Could not refresh applications.</p>
+      <button type="button" data-i18n="Retry">Retry</button>
+    </div>
+    <section id="app-deletions" class="callout" aria-labelledby="app-deletions-heading" hidden>
+      <div role="status">
+        <p><strong id="app-deletions-heading" data-i18n="Deletion in progress">Deletion in progress</strong></p>
+        <p data-i18n="These links are closed. Cleanup continues in the background.">These links are closed. Cleanup continues in the background.</p>
+        <ul></ul>
+      </div>
+      <button type="button" data-i18n="Check progress">Check progress</button>
+    </section>
+    <div id="apps-list" class="materials list" aria-busy="true"></div>
+    <dialog id="app-details-dialog" class="dialog dialog-stable material-dialog wide" aria-labelledby="app-details-heading">
+      <header class="dialog-head">
+        <div><h2 id="app-details-heading"></h2></div>
+        <button type="button" class="icon-button" data-app-close data-i18n-aria-label="Close"></button>
+      </header>
+      <div class="material-tabs" role="tablist" data-i18n-aria-label="Application details">
+        <button type="button" id="app-tab-overview" role="tab" aria-controls="app-pane-overview" aria-selected="true" data-i18n="Overview">Overview</button>
+        <button type="button" id="app-tab-access" role="tab" aria-controls="app-pane-access" aria-selected="false" tabindex="-1" data-i18n="Access">Access</button>
+        <button type="button" id="app-tab-releases" role="tab" aria-controls="app-pane-releases" aria-selected="false" tabindex="-1" data-i18n="Releases">Releases</button>
+        <button type="button" id="app-tab-statistics" role="tab" aria-controls="app-pane-statistics" aria-selected="false" tabindex="-1" data-i18n="Statistics">Statistics</button>
+      </div>
+      <div class="dialog-body">
+        <p id="app-details-status" role="status"></p>
+        <p id="app-details-error" class="callout error" role="alert" hidden></p>
+        <section id="app-pane-overview" class="apps-detail-pane" role="tabpanel" tabindex="0" aria-labelledby="app-tab-overview"></section>
+        <section id="app-pane-access" class="apps-detail-pane" role="tabpanel" tabindex="0" aria-labelledby="app-tab-access" hidden></section>
+        <section id="app-pane-releases" class="apps-detail-pane" role="tabpanel" tabindex="0" aria-labelledby="app-tab-releases" hidden></section>
+        <section id="app-pane-statistics" class="apps-detail-pane" role="tabpanel" tabindex="0" aria-labelledby="app-tab-statistics" hidden></section>
+      </div>
+      <form class="dialog-actions" method="dialog">
+        <p class="apps-save-feedback subtext" role="status"></p>
+        <button type="submit" data-i18n="Close">Close</button>
+        <button type="submit" form="app-metadata-form" class="primary" data-app-save data-app-action="Save" data-i18n="Save" hidden>Save</button>
+      </form>
+    </dialog>
+    <dialog id="app-stage-dialog" class="dialog dialog-stable" aria-labelledby="upload-heading">
+      <header class="dialog-head"><h2 id="upload-heading" data-i18n="Upload application build">Upload application build</h2></header>
+      <div class="dialog-body">
+        <p id="app-stage-status" role="status"></p>
+        <p id="app-stage-error" class="callout error" role="alert" hidden></p>
+        <form id="app-image">
+          <label><span data-i18n="Application">Application</span><select name="app" id="app-choice" data-i18n-aria-label="Application"></select></label>
+          <div id="new-app-fields" class="apps-fields">
+            <div class="form-field"><label for="app-stage-name" data-i18n="Name">Name</label><input id="app-stage-name" name="name" maxlength="100" required></div>
+            <div class="form-field"><label for="app-stage-link" data-i18n="Short link">Short link</label><input id="app-stage-link" name="link" pattern="[a-z0-9][a-z0-9\-]{1,63}" maxlength="64" data-i18n-placeholder="Optional"></div>
+            <div class="form-field"><label for="app-stage-cpu" data-i18n="CPU (millicores)">CPU (millicores)</label><input id="app-stage-cpu" name="cpu_millis" type="number" step="1"></div>
+            <div class="form-field"><label for="app-stage-memory" data-i18n="Memory (MiB)">Memory (MiB)</label><input id="app-stage-memory" name="memory_mib" type="number" step="1"></div>
+            <div class="form-field"><label for="app-stage-storage" data-i18n="Persistent storage (MiB)">Persistent storage (MiB)</label><input id="app-stage-storage" name="storage_mib" type="number" step="1"></div>
+            <div id="app-create-access"></div>
+            <div id="app-expiry"></div>
+          </div>
+          <label><span data-i18n="Build archive">Build archive</span><input name="image" type="file" accept=".tar" required></label>
+          <p class="subtext" data-i18n="Upload a container image as a .tar archive.">Upload a container image as a .tar archive.</p>
+        </form>
+      </div>
+      <form class="dialog-actions" method="dialog">
+        <button type="submit" data-i18n="Cancel">Cancel</button>
+        <button class="primary" type="submit" form="app-image" data-i18n="Upload build">Upload build</button>
+      </form>
+    </dialog>
+  </section>
+</template>
+
+<template id="applications-action"><button id="create-application" type="button" class="primary" hidden disabled><span data-icon="plus"></span><span data-i18n="Upload build">Upload build</span></button></template>

@@ -43,7 +43,7 @@ async def test_owner_private_check_denies_and_does_not_touch_owner_reader(
     original_readers = named_cookies(client, config.reader_cookie)
     original_owner = named_cookies(client, config.owner_cookie)
     checked = await client.get(material["stable_url"] + "?guest=1")
-    assert checked.status_code == 200 and "Owner sign-in" in checked.text and "Private result" not in checked.text
+    assert checked.status_code == 404 and "This link is unavailable." in checked.text and "Private result" not in checked.text
     assert named_cookies(client, config.reader_cookie) == original_readers
     assert named_cookies(client, config.owner_cookie) == original_owner
     assert (await client.get(opened.url)).status_code == 200

@@ -3,28 +3,26 @@
 from __future__ import annotations
 
 import asyncio
-import html
 import json
 import re
 import secrets
 import time
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from fastapi import Query, Request
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from starlette.responses import FileResponse, RedirectResponse, Response
 
 from minder_publish.errors import PublishError
 
 from .auth import digest
-from .brand import LANGUAGE_ICON, LOCKUP, SYSTEM_CSS, THEME_CSS, THEME_ICON
 from .core import guest_available
+from .gate_pages import MESSAGES, gate_page, password_form, preferences, unavailable_page
 from .history import pinned_publication, revision_grant_available, version_sequence, version_url
 from .navigation import install_navigation
-from .previews import cover_url, is_preview_request, metadata, opening_page, preview_page, public_cover
+from .previews import cover_url, is_preview_request, opening_page, preview_page, public_cover
 from .publication_links import stable_url
-from .source_footer import source_footer
 from .storage import normalize_path
 from .statistics import Statistics
 
@@ -86,7 +84,7 @@ def stable_query(query, guest=False):
     return "?" + encoded if encoded else ""
 
 
-def document_navigation(request):
+def document_navigation(request, *, allow_unspecified_accept=False):
     """Select a control-gate redirect, never authority to serve author bytes."""
     if request.method not in ("GET", "HEAD") or any(
         header in request.headers
@@ -104,9 +102,12 @@ def document_navigation(request):
         )
     if is_preview_request(request):
         return True
+    accept = request.headers.get("accept", "").strip()
+    if allow_unspecified_accept and accept in ("", "*/*"):
+        return True
     # Older browsers and HTML clients may omit Fetch Metadata. A fetch that
     # identifies its non-navigation mode must never use this fallback.
-    for accepted in request.headers.get("accept", "").split(","):
+    for accepted in accept.split(","):
         media, *parameters = accepted.lower().strip().split(";")
         if media.strip() not in ("text/html", "application/xhtml+xml"):
             continue
@@ -151,149 +152,14 @@ def countable_opening(request, publication, path, *, guest):
 def install_content_routes(app, config, core, auth):
     statistics = Statistics(core)
     navigation = install_navigation(app, config, auth)
-    web = Path(__file__).parent / "web"
-    messages = json.loads((web / "messages.json").read_text(encoding="utf-8"))
 
-    def preferences(request):
-        language = request.cookies.get("mp_lang", "en")
-        theme = request.cookies.get("mp_theme", "system")
-        return (
-            language if language in ("en", "ru", "es", "fr") else "en",
-            theme if theme in ("system", "light", "dark") else "system",
-        )
-
-    def text(request, key):
-        language, _ = preferences(request)
-        return html.escape(messages.get(key, {}).get(language, key))
-
-    def page(
-        request, key, status=200, body="", *, publication=None, canonical=None,
-        footer="", binary_theme=False, preview_enabled=True,
-    ):
-        language, theme = preferences(request)
-
-        def translated(key):
-            return text(request, key)
-
-        def icon(paths):
-            return (
-                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-                'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" '
-                f'aria-hidden="true">{paths}</svg>'
-            )
-
-        icons = {
-            "language": LANGUAGE_ICON,
-            "theme": THEME_ICON,
-            "system": icon('<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>'),
-            "light": icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>'),
-            "dark": icon('<path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>'),
-        }
-        return_to = html.escape(
-            request.url.path
-            + ("?guest=1" if request.query_params.get("guest") == "1" else ""),
-            quote=True,
-        )
-
-        def preference_control(name, label, selected, options, other_name, other_value):
-            buttons = "".join(
-                f'<button type="submit" name="{name}" value="{value}"'
-                + (' aria-current="true"' if selected == value else "")
-                + f'>{option_icon}<span>{option_label}</span>'
-                + ('<span class="chosen" aria-hidden="true">✓</span>' if selected == value else "")
-                + '</button>'
-                for value, option_label, option_icon in options
-            )
-            summary_icon = icons["language"] if name == "language" else icons["theme"]
-            return (
-                '<details class="preference" name="guest-preferences">'
-                f'<summary aria-label="{label}">{summary_icon}'
-                f'<span class="preference-tooltip" aria-hidden="true">{label}</span></summary>'
-                f'<div class="preference-panel"><p>{label}</p>'
-                '<form method="post" action="/p/_preferences">'
-                f'<input type="hidden" name="return_to" value="{return_to}">'
-                f'<input type="hidden" name="{other_name}" value="{other_value}">'
-                f'{buttons}</form></div></details>'
-            )
-
-        controls = preference_control(
-            "language", translated("Language"), language,
-            [(code, label, "") for code, label in (
-                ("en", "English"), ("ru", "Русский"), ("es", "Español"), ("fr", "Français")
-            )],
-            "theme", theme,
-        )
-        if binary_theme:
-            theme_buttons = "".join(
-                f'<button class="gate-theme-{value}" type="submit" name="theme" value="{value}" '
-                f'aria-label="{translated("Theme")}: {translated("Change theme")} — {translated(label)}">'
-                f'{icons["theme"]}</button>'
-                for value, label in (("light", "Light"), ("dark", "Dark"))
-            )
-            controls += (
-                '<form class="gate-theme-toggle" method="post" action="/p/_preferences">'
-                f'<input type="hidden" name="return_to" value="{return_to}">'
-                f'<input type="hidden" name="language" value="{language}">'
-                f'{theme_buttons}</form>'
-            )
-        else:
-            controls += preference_control(
-                "theme", translated("Theme"), theme,
-                [(value, translated(label), icons[value]) for value, label in (
-                    ("system", "System"), ("light", "Light"), ("dark", "Dark")
-                )],
-                "language", language,
-            )
-        enhance = not request.state.revision_id and not request.state.legacy_host
-        enhancement = (
-            '<script type="module" src="/static/gate-preferences.js"></script>'
-            if enhance
-            else ""
-        )
-        script_policy = "script-src 'self'; " if enhance else ""
-        return HTMLResponse(
-            f"""<!doctype html>
-<html lang="{language}" data-theme="{theme}"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-{metadata(config, publication, gate=True, canonical=canonical, enabled=preview_enabled)}
-<meta name="color-scheme" content="{theme if theme != "system" else "light dark"}">
-<title>{translated(key)} · minder publish.</title>
-<style>
-{THEME_CSS}{SYSTEM_CSS}
-body{{padding-block:76px 28px}}
-.password-hint{{color:var(--muted);overflow-wrap:anywhere}}
-.gate-form{{display:grid;gap:18px}}
-.gate-field{{display:grid;gap:8px}}
-.gate-form label{{font-size:13px;color:var(--muted)}}
-.gate-form input:not([type=hidden]){{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--field-line);border-radius:var(--radius-control);background:var(--surface);color:var(--ink);font:inherit}}
-.gate-form input[aria-invalid="true"]{{border-color:var(--danger)}}
-.gate-error{{margin:0 0 4px;padding:8px 12px;border-radius:var(--radius-control);background:var(--dangerBg);color:var(--danger);font-size:14px;overflow-wrap:anywhere}}
-.has-attribution{{grid-template-rows:1fr auto;row-gap:16px;padding-block-end:max(8px,env(safe-area-inset-bottom))}}
-.source-footer{{text-align:center}}.source-footer a{{display:inline-flex;justify-content:center;align-items:center;gap:7px;min-height:44px;color:var(--muted);font-size:13px;text-decoration:none}}.source-footer .project-attribution{{text-decoration:underline;text-underline-offset:3px}}.source-footer a:hover{{color:var(--ink);text-decoration:underline}}.source-footer svg{{width:15px;height:15px;flex:none}}
-.preferences{{position:fixed;top:max(16px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:flex;gap:4px;z-index:1}}
-.gate-theme-toggle button{{display:none;width:44px;height:44px;padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:var(--muted);cursor:pointer;place-items:center}}
-.gate-theme-toggle button:hover{{background:var(--surface2);color:var(--ink)}}.gate-theme-toggle svg{{width:21px;height:21px}}
-:root[data-theme="light"] .gate-theme-dark,:root[data-theme="dark"] .gate-theme-light{{display:grid}}
-@media(prefers-color-scheme:light){{:root[data-theme="system"] .gate-theme-dark{{display:grid}}}}
-@media(prefers-color-scheme:dark){{:root[data-theme="system"] .gate-theme-light{{display:grid}}}}
-.preference{{position:relative}}.preference summary{{width:44px;height:44px;display:grid;place-items:center;list-style:none;border-radius:var(--radius-control);cursor:pointer;color:var(--muted)}}.preference summary::-webkit-details-marker{{display:none}}.preference summary:hover,.preference[open] summary{{background:var(--surface2);color:var(--ink)}}.preference svg{{width:21px;height:21px;flex:none}}
-.preference-tooltip{{position:absolute;right:0;top:50px;white-space:nowrap;font-size:12px;padding:5px 9px;border-radius:var(--radius-control);background:var(--ink);color:var(--canvas);pointer-events:none;opacity:0}}
-.preference:not([open]) summary:hover .preference-tooltip,.preference:not([open]) summary:focus-visible .preference-tooltip{{opacity:1}}
-.preference-panel{{position:absolute;right:0;top:52px;width:190px;max-width:calc(100vw - 32px);padding:8px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-panel);box-shadow:var(--floating-shadow)}}.preference-panel p{{margin:4px 10px 8px;font-size:12px;font-weight:600;color:var(--muted)}}
-.preference-panel button{{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:10px;border:0;border-radius:var(--radius-control);background:transparent;color:var(--ink);font:14px/1.4 system-ui;text-align:left;cursor:pointer}}.preference-panel button:hover,.preference-panel button[aria-current=true]{{background:var(--surface2)}}.preference-panel svg{{width:18px;height:18px}}.chosen{{margin-left:auto;color:var(--accent);font-weight:700}}
-@media(max-width:360px){{.preferences{{right:12px;top:12px}}}}
-</style>{enhancement}</head><body{' class="has-attribution"' if footer else ''}>
-<div class="preferences">{controls}</div>
-<main class="system-card">{LOCKUP}<h1>{translated(key)}</h1>{body}</main>
-{footer}
-</body></html>""",
-            status_code=status,
-            headers={
-                # no-referrer serializes native form POST Origin as null in browsers.
-                # Keep strict Origin checks while withholding cross-origin referrers.
-                "Referrer-Policy": "same-origin",
-                "Content-Security-Policy": f"default-src 'none'; {script_policy}img-src {config.base_url}; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'self' {config.base_url}",
-            },
+    def page(request, key, status=200, body="", **options):
+        return gate_page(
+            config, request, key, status, body,
+            attribution=not is_preview_request(request),
+            enhance=not request.state.revision_id and not request.state.legacy_host,
+            frame_ancestors=f"'self' {config.base_url}",
+            **options,
         )
 
     def navigation_available(payload, connection):
@@ -398,6 +264,9 @@ body{{padding-block:76px 28px}}
         canonical = None
         link_name = None
         preview_enabled = False
+        guest = request.query_params.get("guest") == "1"
+        principal = request.state.principal
+        owner = bool(principal and principal.owner and not guest)
         try:
             if pinned_sequence is not None:
                 pub, selected_revision, preview_enabled = await run_in_threadpool(
@@ -414,13 +283,16 @@ body{{padding-block:76px 28px}}
             identifier = pub["id"]
         except PublishError as error:
             if pinned_sequence is not None and error.status in (404, 410):
-                return page(request, "This publication is unavailable.", error.status, preview_enabled=False)
-            if error.status == 404 and history_revision is None and document_navigation(request):
-                return page(request, "This publication is unavailable.", 404, preview_enabled=False)
+                return unavailable_page(config, request, status=error.status if owner else 404)
+            if (
+                error.status == 404 and history_revision is None
+                and document_navigation(request, allow_unspecified_accept=True)
+            ):
+                return unavailable_page(config, request)
             raise
         if is_preview_request(request):
             if selected_revision is not None and not selected_revision.get("shared", False):
-                return page(request, "This publication is unavailable.", 404, preview_enabled=False)
+                return unavailable_page(config, request)
             if not preview_enabled:
                 return Response(status_code=204, headers={
                     "Cache-Control": "no-store",
@@ -430,12 +302,9 @@ body{{padding-block:76px 28px}}
             cover = cover_url(config, core, pub, selected_revision, pinned_sequence, link_name=link_name)
             return preview_page(config, pub, canonical=canonical, cover=cover)
         if pub["content_state"] != "present" or pub.get("deletion_state"):
-            return page(request, "Files deleted", 410, preview_enabled=preview_enabled)
-        guest = request.query_params.get("guest") == "1"
-        principal = request.state.principal
-        owner = bool(principal and principal.owner and not guest)
+            return unavailable_page(config, request, status=410 if owner else 404)
         if selected_revision is not None and not owner and not selected_revision.get("shared", False):
-            return page(request, "This publication is unavailable.", 404, preview_enabled=False)
+            return unavailable_page(config, request)
         if (
             owner and history_revision is None and not path
             and set(request.query_params) <= {"preview", "revision"}
@@ -460,25 +329,15 @@ body{{padding-block:76px 28px}}
             revision_id = selected_revision["id"]
         allow_owner = owner and (owner_history or (
             pub["access"] != "password"
-            or (await run_in_threadpool(core.policy_settings))["defaults"]["owner_auto_open"]
+            or await run_in_threadpool(core.owner_auto_open)
         ))
         if allow_owner:
             kind, subject = "owner", principal.id
         else:
             if not guest_available(pub):
-                return page(request, "This publication is unavailable.", 410, preview_enabled=preview_enabled)
+                return unavailable_page(config, request, status=410 if owner else 404)
             if pub["access"] == "private":
-                return_to = urlsplit(canonical or stable_url(config.base_url, pub["link_name"])).path
-                login_url = config.base_url + "/login?" + urlencode({"return_to": return_to})
-                return page(
-                    request,
-                    "Owner sign-in",
-                    200 if request.method in ("GET", "HEAD") else 403,
-                    f"""<a href="{html.escape(login_url, quote=True)}">{text(request, "Sign in")}</a>""",
-                    publication=pub,
-                    canonical=canonical,
-                    preview_enabled=preview_enabled,
-                )
+                return unavailable_page(config, request)
             if pub["access"] == "link":
                 kind, subject = "anonymous", ""
             else:
@@ -593,8 +452,8 @@ body{{padding-block:76px 28px}}
             return opening_page(
                 config, pub, target, language=language, theme=theme,
                 canonical=canonical, cover=cover, preview_enabled=preview_enabled,
-                loading_label=messages.get("Loading…", {}).get(language, "Loading…"),
-                open_label=messages.get("Open", {}).get(language, "Open"),
+                loading_label=MESSAGES.get("Loading…", {}).get(language, "Loading…"),
+                open_label=MESSAGES.get("Open", {}).get(language, "Open"),
             )
         return redirect(target)
 
@@ -608,32 +467,15 @@ body{{padding-block:76px 28px}}
         request, raw, *, wrong_password=False, hint=None, publication=None, canonical=None,
         preview_enabled=True,
     ):
-        csrf = auth.csrf(raw)
-        language, _ = preferences(request)
-        clue = f'<p id="password-hint" class="password-hint">{html.escape(hint)}</p>' if hint else ""
-        error = (
-            f'<p id="password-error" class="gate-error" role="alert">{text(request, "Incorrect material password. Try again.")}</p>'
-            if wrong_password else ""
-        )
-        descriptions = " ".join(identifier for identifier, content in (
-            ("password-error", error), ("password-hint", clue)
-        ) if content)
-        described_by = f' aria-describedby="{descriptions}"' if descriptions else ""
-        invalid = ' aria-invalid="true" autofocus' if wrong_password else ""
         response = page(
             request,
             "Password-protected",
             401 if wrong_password else 200,
-            f"""{clue}<form class="gate-form" method="post"><input type="hidden" name="csrf" value="{csrf}">{error}<div class="gate-field"><label for="material-password">{text(request, "Password")}</label><input id="material-password" name="password" type="password" autocomplete="current-password" maxlength="1024"{described_by}{invalid} required></div><button class="system-action">{text(request, "Open")}</button></form>""",
+            password_form(request, auth.csrf(raw), hint=hint, wrong_password=wrong_password),
             publication=publication,
             canonical=canonical,
             preview_enabled=preview_enabled,
             binary_theme=not request.state.revision_id and not request.state.legacy_host,
-            footer=source_footer(
-                config.source_url,
-                translate=lambda label: messages[label][language],
-                project_url=config.project_url or (config.base_url + "/" if not config.source_url else ""),
-            ),
         )
         response.set_cookie(
             config.probe_viewer_cookie
@@ -704,7 +546,7 @@ body{{padding-block:76px 28px}}
         if "~" in identifier:
             identifier, _, sequence = identifier.rpartition("~")
             if not re.fullmatch(r"[1-9][0-9]{0,18}", sequence) or int(sequence) > 9223372036854775807:
-                return page(request, "This publication is unavailable.", 404, preview_enabled=False)
+                return unavailable_page(config, request)
             return await stable(request, identifier, path, pinned_sequence=int(sequence))
         return await stable(request, identifier, path)
 
@@ -789,7 +631,7 @@ body{{padding-block:76px 28px}}
             sequence = await run_in_threadpool(version_sequence, core, pub["id"], revision_id)
         except PublishError as error:
             if error.status == 404:
-                return page(request, "This publication is unavailable.", 404)
+                return unavailable_page(config, request, control_origin=False)
             raise
         target = version_url(config, pub["id"], sequence)
         response = redirect(

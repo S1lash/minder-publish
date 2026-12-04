@@ -48,9 +48,19 @@ class Config:
     operations: dict = field(default_factory=lambda: policy_section("operations"))
     thumbnails: dict = field(default_factory=lambda: policy_section("thumbnails"))
     project_url: str = ""
+    app_hosting_mode: str = "disabled"
+    app_runner_config: Path | None = None
 
     def __post_init__(self) -> None:
+        if self.app_hosting_mode not in ("disabled", "enabled"):
+            raise PublishError(
+                "invalid_app_hosting_mode", 503,
+                "Set PUBLISH_APP_HOSTING to disabled or enabled.",
+                field="PUBLISH_APP_HOSTING",
+            )
         self.data_dir = Path(self.data_dir).expanduser().resolve()
+        if self.app_runner_config is not None:
+            self.app_runner_config = Path(self.app_runner_config).expanduser()
         if self.client_wheel is not None:
             self.client_wheel = Path(self.client_wheel).expanduser().resolve()
         self._validate_public_link(self.source_url, "source", "repository")
@@ -348,6 +358,8 @@ class Config:
             client_wheel=os.getenv("PUBLISH_CLIENT_WHEEL") or None,
             source_url=os.getenv("PUBLISH_SOURCE_URL", ""),
             project_url=os.getenv("PUBLISH_PROJECT_URL", ""),
+            app_hosting_mode=os.getenv("PUBLISH_APP_HOSTING", "disabled"),
+            app_runner_config=os.getenv("PUBLISH_APP_RUNNER_CONFIG") or None,
             mcp_file_hosts=tuple(
                 host.strip().lower()
                 for host in os.getenv("PUBLISH_MCP_FILE_HOSTS", "").split(",")

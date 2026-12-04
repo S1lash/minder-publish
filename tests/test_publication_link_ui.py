@@ -163,6 +163,8 @@ async function setup({cabinet = true, fail = false} = {}) {
     constructor() {
       this.events = {};
       this.nodes = new Map();
+      this.dataset = {};
+      this.attributes = new Map();
       this.disabled = false;
       this.isConnected = true;
       this.parentElement = {hidden: false};
@@ -171,10 +173,13 @@ async function setup({cabinet = true, fail = false} = {}) {
       if (!this.nodes.has(selector)) this.nodes.set(selector, new Element());
       return this.nodes.get(selector);
     }
+    querySelectorAll() { return []; }
     closest() { return this.parentElement; }
     addEventListener(type, handler) { this.events[type] = handler; }
-    setAttribute() {}
-    removeAttribute() {}
+    setAttribute(key, value) { this.attributes.set(key,value); }
+    getAttribute(key) { return this.attributes.get(key) ?? null; }
+    removeAttribute(key) { this.attributes.delete(key); }
+    append() {}
     focus() { focused = this; }
     showModal() { this.open = true; }
     close() { this.open = false; }
@@ -195,11 +200,10 @@ async function setup({cabinet = true, fail = false} = {}) {
   form.elements = Object.assign([input, keep, mode, copy, save, field('[data-link-close]')], {
     name: input, keep_previous: keep, preview_mode: mode,
   });
-  const context = vm.createContext({
-    URL, queueMicrotask, location: new URL('https://publish.test/'),
-    document: {createElement: () => dialog, body: {append() {}}},
-  });
-  for (const file of ['preview-policy.js', 'publication-link.js']) {
+  const document = {createElement: tag => tag==='dialog'?dialog:new Element(), body: {append() {}}};
+  field('[data-link-error]').ownerDocument=document;
+  const context = vm.createContext({URL, queueMicrotask, location: new URL('https://publish.test/'), document, t:identity});
+  for (const file of ['feedback.js', 'preview-policy.js', 'publication-link.js']) {
     vm.runInContext(readFileSync(join(process.argv[2], file), 'utf8')
       .replace(/^import .*;\n/gm, '').replace(/^export /gm, ''), context);
   }
@@ -207,7 +211,7 @@ async function setup({cabinet = true, fail = false} = {}) {
   const editor = context.mountPublicationLink({
     api: async (_path, options) => {
       if (!options) return snapshot;
-      if (fail) throw new Error('Try again');
+      if (fail) throw Object.assign(new Error('Try again'), {status:422});
       const {name, preview_mode} = options.body;
       return {...snapshot, link_name: name, stable_url: 'https://publish.test/p/' + name,
         preview_mode: preview_mode ?? snapshot.preview_mode};

@@ -1,0 +1,15 @@
+[Unit]
+Description=Private containerd for Publish application images
+Requires=minder-publish-runner-pools.service
+After=minder-publish-runner-pools.service
+
+[Service]
+Type=notify
+Slice=minder-publish-apps.slice
+Delegate=yes
+RuntimeDirectory=minder-publish-runner
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/python3 -B /opt/minder-publish-runner/deploy/runner_admin.py engine
+ExecStart=/usr/bin/containerd --config /etc/minder-publish-runner/containerd.toml
+# Snapshot roots are traversed by the non-root workload. The enclosing pool is root-only.
+UMask=0022

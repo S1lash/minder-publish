@@ -111,7 +111,7 @@ async def test_owner_opens_private_content_on_isolated_origin_and_logout_revokes
 ):
     material, _ = await publish(application, client)
     denied = await client.get(material["stable_url"])
-    assert denied.status_code == 200 and "Owner sign-in" in denied.text and "Private result" not in denied.text
+    assert denied.status_code == 404 and "This link is unavailable." in denied.text and "Private result" not in denied.text
     headers = await sign_in(client)
     opened = await client.get(material["stable_url"])
     assert opened.status_code == 200, opened.text
@@ -175,6 +175,7 @@ async def test_password_unlock_reuses_guest_session_but_not_other_material(
     assert "<h1>Password-protected</h1>" in rejected.text
     assert 'aria-describedby="password-error" aria-invalid="true" autofocus' in rejected.text
     assert "Incorrect material password. Try again." in rejected.text
+    assert rejected.text.index('id="material-password"') < rejected.text.index('id="password-error"')
     assert "wrong material passphrase" not in rejected.text
     opened = await client.post(
         first["stable_url"],
@@ -470,7 +471,7 @@ async def test_public_home_and_owner_login_shell_share_control_policy(client):
 async def test_private_publication_sign_in_link_opens_owner_login(application, client):
     material, _ = await publish(application, client)
     denied = await client.get(material["stable_url"])
-    assert denied.status_code == 200 and "Private result" not in denied.text
+    assert denied.status_code == 404 and "Private result" not in denied.text
     from urllib.parse import quote
     login_url = "https://publish.test/login?return_to=" + quote("/p/" + material["id"], safe="")
     assert f'href="{login_url}"' in denied.text

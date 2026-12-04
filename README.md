@@ -27,7 +27,9 @@ Follow one report from an agent’s terminal to a phone, then update and share i
 Set up one server, then connect the agents you already use.
 
 1. **Deploy Minder Publish.** Start from a tagged source release. Follow the
-   Docker Compose guide for your server, domain and TLS. Create the owner account,
+   Docker Compose guide for your server, domain and TLS. Files and static sites
+   are the default. Choose Applications if you also want to run software that
+   needs a server or persistent data and have a supported Linux host. Create the owner account,
    check server health and sign in to the cabinet.
    [Latest release](https://github.com/S1lash/minder-publish/releases/latest) · [Self-hosting guide](docs/SELF_HOSTING.md)
 2. **Install the CLI and skill in your coding agents.** In the cabinet, go to
@@ -63,7 +65,10 @@ Set up one server, then connect the agents you already use.
 Help me set up Minder Publish from https://github.com/S1lash/minder-publish.
 Follow the project's self-hosting guide and use a published release tag. If I already have an instance,
 verify its URL and health. Otherwise deploy to my chosen server and domain,
-then verify HTTPS and help me sign in as the owner.
+then verify HTTPS and help me sign in as the owner. Before a first deployment,
+ask whether I want files and static sites only, or also Applications. Explain
+that Applications can run a backend and keep data, and need compatible Ubuntu
+x86-64 and extra resources. Default to files and sites if I have no preference.
 
 Set up the coding agents, ChatGPT and Claude that I use by following the
 Connection page. If you cannot reach my signed-in cabinet, ask me to paste its
@@ -90,6 +95,9 @@ phone if you cannot test the phone yourself.
   through the cabinet. The service does not run your build scripts.
 - A new immutable revision under the same stable link, preserving omitted metadata,
   access, password, expiry and cleanup rules.
+- With [Applications](docs/SELF_HOSTING.md#add-application-hosting), an already-built Linux
+  app with a backend and optional persistent data. Review its first start in the
+  cabinet and choose whether an agent can update it at the same address.
 
 Choose owner-only, link or password access. Access expiry, file cleanup and record
 retention are separate policies. The owner can open protected materials through an
@@ -127,6 +135,8 @@ or executable material.
 
 - **Server:** Docker Compose with Linux containers on a Linux host such as an Ubuntu
   VPS, or on macOS with OrbStack. Python for the server ships in the container.
+- **Optional Applications:** Ubuntu 24.04 on x86-64 with systemd, Docker and
+  the separate runner. See [host requirements](docs/SELF_HOSTING.md#add-application-hosting).
 - **CLI and local skills:** Python 3.10 or later on Linux or macOS. Install the CLI
   on the machine where the agent reads the files you want to publish.
 

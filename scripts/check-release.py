@@ -51,6 +51,7 @@ PUBLIC_ROOT_FILES = frozenset(
         "scripts/render-brand.py",
         "scripts/build-client-wheel.py",
         ".github/workflows/ci.yml",
+        ".github/workflows/applications.yml",
     }
 )
 PUBLIC_PREFIXES = (
@@ -59,6 +60,7 @@ PUBLIC_PREFIXES = (
     "skill/minder-publish/",
     "tests/",
     "deploy/publish/",
+    "deploy/applications/",
 )
 REQUIRED_RESOURCES = frozenset(
     {
@@ -66,6 +68,7 @@ REQUIRED_RESOURCES = frozenset(
         "minder_publish/defaults.json",
         "minder_publish/client/cli.py",
         "minder_publish/client/api.py",
+        "minder_publish/client/apps.py",
         "minder_publish/client/preflight.py",
         "minder_publish/client/config.py",
         "minder_publish/client/skills.py",
@@ -75,6 +78,7 @@ REQUIRED_RESOURCES = frozenset(
         "minder_publish/mcp/validation.py",
         "minder_publish/server/commands.py",
         "minder_publish/server/app.py",
+        "minder_publish/server/app_removal.py",
         "minder_publish/server/auth.py",
         "minder_publish/server/core.py",
         "minder_publish/server/storage.py",
@@ -127,6 +131,7 @@ REQUIRED_RESOURCES = frozenset(
         "minder_publish/server/web/theme-icon.svg",
         "minder_publish/server/web/link-copy.js",
         "minder_publish/server/web/publication-link.js",
+        "minder_publish/server/web/publication-overview.js",
         "minder_publish/server/web/preview-policy.js",
         "minder_publish/server/web/fonts/commissioner.ttf",
         "minder_publish/server/web/fonts/commissioner-OFL.txt",
@@ -150,6 +155,7 @@ REQUIRED_SOURCE = frozenset(
         "requirements.lock",
         "requirements-test.lock",
         ".github/workflows/ci.yml",
+        ".github/workflows/applications.yml",
         "scripts/install-skills.py",
         "scripts/smoke-container.py",
         "scripts/check-release.py",
@@ -159,11 +165,17 @@ REQUIRED_SOURCE = frozenset(
         "tests/fixtures/browser/index.html",
         "tests/fixtures/browser/worker.js",
         "tests/fixtures/browser/sw.js",
+        "tests/applications_host_smoke.sh",
+        "tests/fixtures/application_host_counter.c",
         "skill/minder-publish/SKILL.md",
         "skill/minder-publish/references/cli.md",
         "skill/minder-publish/references/installation.md",
         "skill/minder-publish/references/mcp.md",
         "docs/SELF_HOSTING.md",
+        "deploy/applications/runner_admin.py",
+        "deploy/applications/compose.applications.yaml",
+        "deploy/applications/runtime/private_runner.py",
+        "deploy/applications/runtime/relay.c",
         "docs/SELF_HOSTING.ru.md",
         "docs/SECURITY.md",
         "docs/ARCHITECTURE.md",
@@ -212,6 +224,11 @@ SENSITIVE_SUFFIXES = (
 TEXT_SUFFIXES = frozenset(
     {
         ".py",
+        ".c",
+        ".cjs",
+        ".service",
+        ".slice",
+        ".sh",
         ".md",
         ".txt",
         ".json",

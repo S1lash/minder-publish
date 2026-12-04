@@ -1,0 +1,13 @@
+[Unit]
+Description=Private Publish application executor
+
+[Slice]
+CPUQuota=125%
+CPUWeight=30
+MemoryHigh=2304M
+MemoryMax=2560M
+MemorySwapMax=0
+TasksMax=512
+IOWeight=30
+IOReadBandwidthMax=@BACKING_DEVICE@ 64M
+IOWriteBandwidthMax=@BACKING_DEVICE@ 32M

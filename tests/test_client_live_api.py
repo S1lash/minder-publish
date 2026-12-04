@@ -3,10 +3,12 @@
 The server starts its real application lifespan and acquires its instance lock.
 """
 
+import json
 import socket
 import threading
 import time
 import zipfile
+from datetime import datetime, timedelta
 
 import pytest
 import uvicorn
@@ -199,6 +201,18 @@ def test_real_mounted_mcp_uses_callers_device_token_without_server_privilege(liv
         )
         assert not allowed["result"].get("isError"), allowed
         assert manage not in str(allowed) and read not in str(allowed)
+        missing = rpc(
+            "tools/call",
+            {"name": "get_artifact", "arguments": {"id": "synthetic-missing"}},
+            read,
+            4,
+        )["result"]
+        assert missing["isError"] is True
+        assert json.loads(missing["content"][0]["text"]) == {
+            "code": "publication_not_found",
+            "detail": "The requested item is unavailable.",
+            "status": 404,
+        }
         with PublishClient(config.base_url, read) as client:
             assert client.list(query="via MCP")["total"] == 1
 
@@ -243,3 +257,39 @@ def test_lost_commit_response_is_reconciled_without_duplicate_publication(
         assert client.get(status["publication_id"])["filename"] == "original.txt"
         assert sum(path.endswith("/commit") for _, path in transport.calls) == 1
         assert not any(method == "DELETE" for method, _ in transport.calls)
+
+
+def test_lost_extend_response_can_be_checked_without_extending_twice(live_api, tmp_path):
+    import httpx
+
+    config, manage, _ = live_api
+    source = tmp_path / "report.txt"
+    source.write_text("approved text")
+    with PublishClient(config.base_url, manage) as client:
+        original = client.publish(source, kind="file", metadata={
+            "access": "link",
+            "expiry": {"mode": "default"},
+        })
+    publication_id = original["id"]
+    original_expiry = datetime.fromisoformat(original["expires_at"])
+    calls = []
+
+    class LostResponse(httpx.HTTPTransport):
+        def handle_request(self, request):
+            calls.append(request.method)
+            response = super().handle_request(request)
+            if request.method == "POST":
+                response.read()
+                assert response.status_code == 200
+                response.close()
+                raise httpx.ReadTimeout("Successful extension response was lost", request=request)
+            return response
+
+    with PublishClient(config.base_url, manage, transport=LostResponse()) as client:
+        with pytest.raises(ClientError) as reported:
+            client.extend(publication_id, 3600)
+        assert reported.value.code == "timeout"
+        assert f"minder-publish info {publication_id} --json" in reported.value.action
+        observed = datetime.fromisoformat(client.get(publication_id)["expires_at"])
+    assert observed - original_expiry == timedelta(hours=1)
+    assert calls == ["POST", "GET"]

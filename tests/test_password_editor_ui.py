@@ -37,25 +37,29 @@ for(const value of passwords)assert.match(value,/^[A-Za-z0-9_-]{24}$/);
 assert.throws(()=>generatePublicationPassword(null));
 assert.throws(()=>generatePublicationPassword({getRandomValues(){throw Error('No secure source');}}));
 class Node {
- constructor(){this.events={};this.value='';this.disabled=false;this.hidden=false;this.textContent='';}
+ constructor(){this.events={};this.value='';this.disabled=false;this.hidden=false;this.textContent='';this.type='password';this.attributes={};}
+ setAttribute(name,value){this.attributes[name]=value;}
+ hasAttribute(name){return name==='data-draft-password' && this===input;}
  addEventListener(type,listener){this.events[type]=listener;}
  dispatchEvent(event){return this.events[event.type]?.(event);}
  focus(){this.focused=true;}
  select(){this.selected=true;}
 }
-const input=new Node(),copy=new Node(),generate=new Node(),status=new Node(),fallback=new Node(),manual=new Node(),hide=new Node();
-const map=new Map([['[data-draft-password]',input],['[data-copy-draft-password]',copy],['[data-generate-password]',generate],['[data-password-editor-status]',status],['[data-draft-password-fallback]',fallback],['[data-draft-password-copy]',manual],['[data-hide-draft-password]',hide]]);
+const input=new Node(),copy=new Node(),generate=new Node(),status=new Node(),fallback=new Node(),manual=new Node(),hide=new Node(),toggle=new Node();
+const map=new Map([['[data-draft-password]',input],['[data-copy-draft-password]',copy],['[data-generate-password]',generate],['[data-password-editor-status]',status],['[data-draft-password-fallback]',fallback],['[data-draft-password-copy]',manual],['[data-hide-draft-password]',hide],['[data-toggle-password]',toggle]]);
 const editor={querySelector:selector=>map.get(selector)};
-const root={open:true,contains:element=>element===editor,querySelectorAll:selector=>selector==='[data-password-editor]'?[editor]:selector==='[data-draft-password], [data-draft-password-copy]'?[input,manual]:selector==='[data-draft-password-fallback]'?[fallback]:selector==='[data-copy-draft-password]'?[copy]:[]};
-const owner={authenticated:true};let session=owner,epoch=1,writes=[],copied=0,errors=0;
+const root={open:true,contains:element=>element===editor,querySelectorAll:selector=>selector==='[data-password-editor]'?[editor]:selector==='[data-draft-password], [data-draft-password-copy]'?[input,manual]:selector==='[data-draft-password-fallback]'?[fallback]:selector==='[data-copy-draft-password]'?[copy]:selector==='[data-toggle-password]'?[toggle]:[]};
+const owner={authenticated:true};let session=owner,epoch=1,writes=[],errors=0;
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async value=>{writes.push(value);}}}});
-mountPasswordEditors({root,getSession:()=>session,getDialogEpoch:()=>epoch,t:x=>x,onCopied:()=>copied++,onError:()=>errors++});
+mountPasswordEditors({root,getSession:()=>session,getDialogEpoch:()=>epoch,t:x=>x,onError:()=>errors++});
 assert.equal(copy.disabled,true);
 const originalRoot=root,unsavedTitle='Title stays untouched';
 generate.events.click();
 assert.match(input.value,/^[A-Za-z0-9_-]{24}$/);assert.equal(copy.disabled,false);assert.ok(status.textContent);
+toggle.events.click();assert.equal(input.type,'text');assert.equal(toggle.attributes['aria-pressed'],'true');
+toggle.events.click();assert.equal(input.type,'password');
 const generated=input.value;
-await copy.events.click();assert.deepEqual(writes,[generated]);assert.equal(copied,1);assert.equal(root,originalRoot);assert.equal(unsavedTitle,'Title stays untouched');
+await copy.events.click();assert.deepEqual(writes,[generated]);assert.equal(status.textContent,'Entered password copied.');assert.equal(root,originalRoot);assert.equal(unsavedTitle,'Title stays untouched');
 input.value='manually-entered';input.dispatchEvent(new Event('input'));await copy.events.click();assert.equal(writes.at(-1),'manually-entered');
 navigator.clipboard.writeText=async()=>{throw Error('Clipboard unavailable');};
 await copy.events.click();assert.equal(fallback.hidden,false);assert.equal(manual.value,'manually-entered');assert.equal(manual.selected,true);assert.equal(input.value,'manually-entered');

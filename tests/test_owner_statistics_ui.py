@@ -14,16 +14,26 @@ WEB = Path(__file__).resolve().parents[1] / "src/minder_publish/server/web"
 def test_statistics_switches_audiences_without_fetching_or_fabricating_history():
     script = r'''
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-const source=readFileSync(process.argv[2],'utf8');
-const {mountStatistics}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
-class Button{constructor(dataset={}){this.dataset=dataset;this.events={};}addEventListener(type,handler){this.events[type]=handler;}}
+import {pathToFileURL} from 'node:url';
+const {mountStatistics}=await import(pathToFileURL(process.argv[2]));
+class Button{
+ constructor(dataset={}){this.dataset=dataset;this.events={};this.attributes={};this.isConnected=true;this.hidden=true;}
+ addEventListener(type,handler){this.events[type]=handler;}
+ setAttribute(key,value){this.attributes[key]=value;}
+ getAttribute(key){return this.attributes[key];}
+ removeAttribute(key){delete this.attributes[key];}
+}
 class Root{
  constructor(){this.isConnected=true;this.markup='';this.attributes={};}
- set innerHTML(value){this.markup=value;this.audiences=['both','guest','owner'].map(statisticsAudience=>new Button({statisticsAudience}));this.days=[7,30,90].map(statisticsDays=>new Button({statisticsDays}));this.enabled=[...value.matchAll(/data-statistics-enabled="(\w+)"/g)].map(([,statisticsEnabled])=>new Button({statisticsEnabled}));this.clear=new Button();}
+ set innerHTML(value){
+  this.markup=value;this.audiences=['both','guest','owner'].map(statisticsAudience=>new Button({statisticsAudience}));this.days=[7,30,90].map(statisticsDays=>new Button({statisticsDays}));
+  this.enabled=[...value.matchAll(/data-statistics-enabled="(\w+)" ([^>]*)/g)].map(([,statisticsEnabled,attrs])=>Object.assign(new Button({statisticsEnabled}),{checked:attrs.includes('checked'),disabled:attrs.includes('disabled')}));
+  this.clear=new Button();this.feedback=value.includes('data-statistics-error')?new Button():null;
+  this.retry=value.includes('data-statistics-retry')?new Button({statisticsRetry:''}):null;
+ }
  get innerHTML(){return this.markup;}
  querySelectorAll(selector){return {'[data-statistics-audience]':this.audiences,'[data-statistics-days]':this.days,'[data-statistics-enabled]':this.enabled}[selector];}
- querySelector(){return this.clear;}
+ querySelector(selector){return {'[data-statistics-error]':this.feedback,'[data-statistics-retry]':this.retry,'[data-statistics-clear]':this.clear}[selector];}
  setAttribute(name,value){this.attributes[name]=value;}removeAttribute(name){delete this.attributes[name];}
 }
 globalThis.document={documentElement:{lang:'en'},dispatchEvent(){}};
@@ -54,6 +64,41 @@ root.audiences[0].events.click();assert(root.innerHTML.includes('Count guest ope
 const next=new Root();await mountStatistics(options(next));assert(next.innerHTML.includes('data-statistics-audience="both" aria-pressed="true"'));
 let resolve;const stale=new Root();const loading=mountStatistics({...options(stale),api:()=>new Promise(r=>resolve=r)});
 stale.isConnected=false;resolve(snapshot);await loading;assert.equal(stale.innerHTML,'');
+
+const recovery=new Root(),calls=[];
+let serverEnabled=true,readFailure=false,loseWriteResponse=false,applyWrite=true;
+const recoveryAPI=async(path,request)=>{
+  calls.push(request?.method??'GET');
+  if(request?.method==='PATCH'){
+    if(applyWrite)serverEnabled=request.body.guest_counts;
+    if(loseWriteResponse)throw new TypeError('INTERNAL TRANSPORT DETAILS');
+  }
+  if(readFailure)throw new TypeError('INTERNAL TRANSPORT DETAILS');
+  return {...snapshot,enabled:serverEnabled};
+};
+const recoveryPanel=await mountStatistics({...options(recovery),api:recoveryAPI});
+loseWriteResponse=true;recovery.enabled[0].checked=false;
+await recovery.enabled[0].events.change();
+assert.deepEqual(calls,['GET','PATCH','GET']);
+assert.equal(recovery.enabled[0].checked,false,'successful change with lost response must not be reverted');
+assert.equal(recovery.feedback.hidden,true);
+readFailure=true;applyWrite=false;recovery.enabled[0].checked=true;
+await recovery.enabled[0].events.change();
+assert.equal(recovery.retry.textContent,'Check status');
+assert.equal(recovery.enabled[0].disabled,true);
+assert.equal(recovery.feedback.dataset.feedback,'warning');
+assert.doesNotMatch(recovery.feedback.textContent,/INTERNAL/);
+readFailure=false;recovery.retry.events.click();await new Promise(resolve=>setImmediate(resolve));
+assert.equal(recovery.enabled[0].checked,false,'the confirmed server setting is shown');
+assert.equal(recovery.enabled[0].disabled,false);
+assert.equal(calls.filter(method=>method==='PATCH').length,2,'checking must not resend the write');
+readFailure=true;await recoveryPanel.refresh();
+assert.match(recovery.innerHTML,/statistics-plot/,'the previous results remain visible');
+assert.match(recovery.feedback.textContent,/Showing data from/);
+assert.equal(recovery.retry.hidden,false);
+readFailure=false;recovery.retry.events.click();await new Promise(resolve=>setImmediate(resolve));
+assert.equal(recovery.feedback.hidden,true);
+assert.equal(recovery.retry.hidden,true);
 console.log(JSON.stringify([...keys]));
 '''
     result = subprocess.run(["node", "--input-type=module", "-", str(WEB / "statistics.js")], input=script, text=True, capture_output=True, timeout=15)

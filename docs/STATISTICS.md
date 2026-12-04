@@ -64,6 +64,28 @@ outside retained daily history, or with unavailable daily detail; the interface
 shows **Not collected**. A measured owner total of zero refers only to its stated
 collection interval.
 
+## Application openings
+
+An application opening counts once after a new browser handoff reaches a successful
+HTML document. The gateway follows up to five application redirects through
+same-origin paths. Signed-in owners count under **You**, including through a shared
+link. Reloads on the app origin, asset and API requests, known preview crawlers,
+prefetches and failed landings are excluded. Counts and collection settings belong
+to the application across releases, stops and link changes.
+
+Application histories share the UTC retention window and daily-row ceiling with
+files and sites. At the ceiling a missing bucket remains unavailable if capacity
+returns later that day. Both audiences show unavailable days before their collection
+interval, outside daily retention, or without complete daily data. Clearing starts
+a fresh interval for both audiences and retains the two counting settings. New apps
+take the instance counting defaults when promoted from drafts.
+
+An upgrade from application totals alone preserves the lifetime counts, their
+original collection start and both audiences' enabled settings. The migration day
+and earlier dates have unavailable daily data. Backups include application totals,
+daily history and collection settings. The compatible application UI rollback keeps
+the current backend and database serving openings.
+
 ## Schema upgrade and recovery
 
 Starting the server upgrades a supported older core schema in one SQLite
