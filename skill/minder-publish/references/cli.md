@@ -66,9 +66,11 @@ explicit expiry choice; it cannot recover removed bytes.
 Use this workflow for an application that needs a backend. Check the selected
 instance with `minder-publish doctor --brief --json`. Confirm the host has
 Applications configured and the connection has the necessary app grant.
-Prepare a single Linux amd64 Docker image archive with `docker save` using
-the project’s trusted build process. Check the archive's contents and live
-resource needs. Do not put credentials or unrelated files in the image.
+Build the project for Linux amd64 using its trusted build process. Export the
+runnable platform with `docker image save --platform linux/amd64 --output app.tar IMAGE`.
+This keeps build attestations on the original image while selecting the runnable
+image for Publish. Check the archive's contents and live resource needs. Do not
+put credentials or unrelated files in the image.
 
 Start with `minder-publish app submit ARCHIVE --name NAME --json`. The owner
 enables draft intake for this device in Connection and reviews the submitted

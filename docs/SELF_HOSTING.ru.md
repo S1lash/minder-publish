@@ -175,7 +175,7 @@ Linux amd64. Например, из каталога сборки тестово
 следующие команды.
 
 ```sh
-docker buildx build --load --platform linux/amd64 --provenance=false --sbom=false -t my-app:1 .
+docker buildx build --load --platform linux/amd64 -t my-app:1 .
 docker image save --platform linux/amd64 --output my-app.tar my-app:1
 ```
 

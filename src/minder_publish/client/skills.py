@@ -196,9 +196,8 @@ def _installed_skill_files(
             shell = "sh"
             shell_command = shlex.join(command)
         result[INSTALLATION_REFERENCE] = (
-            "# Local CLI installation\n\n"
-            "Generated installation metadata by Minder Publish. This reference replaces "
-            "the portable installation reference for this machine only; it contains no credentials.\n\n"
+            result[INSTALLATION_REFERENCE].decode("utf-8").rstrip()
+            + "\n\n## Installed CLI connection\n\n"
             "Use this installed executable even when the agent's PATH does not contain it. "
             "Replace `minder-publish` in the CLI examples with the executable and instance arguments below, "
             "keeping the remaining operation arguments.\n\n"

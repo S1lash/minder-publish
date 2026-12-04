@@ -138,7 +138,7 @@ DOCKERFILE
 for release in 1 2; do
   cc -static -Wall -Wextra -Werror -O2 "-DREVISION=$release" tests/fixtures/application_host_counter.c \
     -o "$scratch/build/service"
-  sudo docker build --platform linux/amd64 --provenance=false --sbom=false \
+  sudo docker build --platform linux/amd64 \
     -t "minder-publish-acceptance:$release" "$scratch/build"
   sudo docker image save --platform linux/amd64 "minder-publish-acceptance:$release" \
     > "$scratch/counter-$release.tar"
