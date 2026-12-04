@@ -78,7 +78,7 @@ expect_status() {
 
 expect_applications() {
   local expected=$1 actual
-  actual=$(request "$host" --fail "$control/api/v1/capabilities" |
+  actual=$(owner "$control/api/v1/capabilities" |
     jq -r 'if (.data.applications | type) == "boolean" then .data.applications else "missing" end')
   printf 'Applications capability is %s, expected %s\n' "$actual" "$expected"
   test "$actual" = "$expected"
@@ -97,12 +97,14 @@ compose build
 password=$(openssl rand -hex 24)
 printf '%s\n' "$password" | compose run --rm --no-deps -T app bootstrap --username owner --password-stdin
 compose up -d --wait --wait-timeout 100
-begin 'verify HTTPS, sign in and check Applications are disabled'
+begin 'verify HTTPS and sign in as the owner'
 expect_status 200 'Control health check' request "$host" "$control/healthz"
 login=$(printf '{"username":"owner","password":"%s"}' "$password" |
   request "$host" --fail -c "$scratch/owner.cookies" -H "Origin: $control" \
     -H 'Content-Type: application/json' --data-binary @- "$control/api/v1/auth/login")
 csrf=$(jq -er .data.csrf_token <<< "$login")
+begin 'check Applications are disabled for the signed-in owner'
+expect_status 401 'Signed-out capabilities request' request "$host" "$control/api/v1/capabilities"
 expect_applications false
 expect_status 404 'Unavailable application catalog after legacy routing' request "$host" --location \
   -b "$scratch/owner.cookies" "$api"
