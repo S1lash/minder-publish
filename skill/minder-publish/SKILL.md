@@ -34,7 +34,7 @@ the included manifest and sensitive exclusions before upload. Building the
 project is a separate task; never bypass exclusions or execute arbitrary build
 scripts merely to publish.
 For a prepared server application, follow the
-[Applications CLI workflow](references/cli.md#applications) on an enabled instance.
+[Applications CLI workflow](references/cli.md) on an enabled instance.
 Cloud MCP publication tools cover files and static sites.
 
 Choose access from the request. For a result only the owner should open, use

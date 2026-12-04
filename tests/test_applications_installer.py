@@ -111,3 +111,53 @@ def test_installation_restores_previous_code_if_configuration_fails(tmp_path, mo
             raise ValueError("configuration failed")
     assert (installed / "runtime.py").read_text() == "installed"
     assert (target / "runtime.py").read_text() == "candidate"
+
+
+def test_identity_switch_retains_old_generation_and_handles_rollback(tmp_path, monkeypatch):
+    switch = INSTALLER["switch_identity"]
+    identity = tmp_path / "identity"
+    candidate = tmp_path / "candidate"
+    for directory, state in ((identity, "previous"), (candidate, "candidate")):
+        directory.mkdir(mode=0o700)
+        (directory / "controller.env").write_text(state)
+    monkeypatch.setitem(switch.__globals__, "IDENTITY", identity)
+    monkeypatch.setitem(switch.__globals__, "ETC", tmp_path)
+    previous = switch(candidate)
+    assert (identity / "controller.env").read_text() == "candidate"
+    assert (previous / "controller.env").read_text() == "previous"
+
+    retired = switch(previous)
+    assert (identity / "controller.env").read_text() == "previous"
+    assert (retired / "controller.env").read_text() == "candidate"
+
+    with pytest.raises(FileNotFoundError):
+        switch(tmp_path / "missing")
+    assert (identity / "controller.env").read_text() == "previous"
+
+
+def test_renewed_identity_has_matching_pins_keys_and_peer_certificates(tmp_path, monkeypatch):
+    openssl = shutil.which("openssl")
+    if not openssl or "-verify_ip" not in subprocess.run(
+        [openssl, "verify", "-help"], capture_output=True, text=True
+    ).stderr:
+        pytest.skip("OpenSSL with IP verification is required")
+    issue = INSTALLER["issue_identity"]
+    validate = INSTALLER["validate_identity"]
+    globals_ = issue.__globals__
+    monkeypatch.setitem(globals_, "RUNTIME_TMP", tmp_path)
+    # Exercise the cryptographic contract without root-owned test paths.
+    monkeypatch.setitem(globals_, "safe", lambda path: None)
+    monkeypatch.setitem(globals_, "identity_permissions", lambda path: None)
+    monkeypatch.setattr(globals_["os"], "chown", lambda *args: None)
+    runner = tmp_path / "generated"
+    domain = "publish.example.com"
+    gateway = "192.168.172.1"
+    issue(runner, domain, gateway)
+    validate(runner, domain, gateway, 179 * 86400)
+    with pytest.raises(SystemExit, match="pins, host or bridge"):
+        validate(runner, domain, "192.168.172.5", 0)
+    client_key = runner / "control/client.key"
+    client_key.chmod(0o600)
+    client_key.write_bytes((runner / "runner.key").read_bytes())
+    with pytest.raises(SystemExit, match="client certificate and key"):
+        validate(runner, domain, gateway, 0)

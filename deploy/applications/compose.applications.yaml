@@ -6,7 +6,7 @@ services:
       PUBLISH_TRUSTED_PROXIES: "${PUBLISH_APPLICATIONS_PROXY_CIDR:?prepare the Applications runner first}"
     volumes:
       - type: bind
-        source: /etc/minder-publish-runner/control
+        source: /etc/minder-publish-runner/identity/control
         target: /run/publish-runner
         read_only: true
         bind:

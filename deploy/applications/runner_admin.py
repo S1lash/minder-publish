@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
+import fcntl
 import hashlib
 import http.client
 import ipaddress
@@ -22,16 +23,20 @@ from urllib.parse import urlsplit
 OPT = Path("/opt/minder-publish-runner")
 ETC = Path("/etc/minder-publish-runner")
 ROOT = Path("/var/lib/minder-publish-runner")
+RUNTIME_TMP = Path("/run")
 POOL_MIB = {"engine": 5120, "intake": 1024, "data": 2048, "control-stage": 1024}
 MIB = 1024 * 1024
 UNITS = [f"minder-publish-runner{suffix}.service" for suffix in ("", "-docker", "-containerd", "-pools")]
 SLICE = "minder-publish-apps.slice"
-CONTROL = ETC / "control"
+IDENTITY = ETC / "identity"
+CONTROL = IDENTITY / "control"
 NETWORK = "minder-publish-runner-link"
 NETWORK_LABEL = "io.minder.publish.network"
 SYSTEM_DOCKER = "unix:///var/run/docker.sock"
 PRIVATE_DOCKER = "unix:///run/minder-publish-runner/docker.sock"
 PORT = 9843
+LEAF_DAYS = 180
+DAY_SECONDS = 86400
 ENGINE_VERSION = "29.10.0"
 CONTAINERD_VERSION = "2.4.2"
 PRIVATE_SUBNETS = tuple(ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
@@ -75,8 +80,8 @@ def owned_write(path, data, mode=0o600):
         os.fsync(output.fileno())
 
 
-def public_domain(environment):
-    proxy = Path(__file__).resolve().parent.parent / "publish"
+def public_domain(environment, proxy=None):
+    proxy = proxy or Path(__file__).resolve().parent.parent / "publish"
     renderer = runpy.run_path(str(proxy / "render_config.py"))
     settings = renderer["parse_environment"](environment)
     renderer["render"](settings, (proxy / "nginx.conf.template").read_text(encoding="utf-8"))
@@ -168,8 +173,10 @@ def package_check():
     for item in OPT.rglob("*"):
         safe(item)
     run("sha256sum", "-c", "SHA256SUMS", cwd=OPT)
-    require("version release-20261116.0" in run(OPT / "bin/runsc", "--version"),
-            "Expected inspected runsc release-20261116.0")
+    lock = json.loads((OPT / "deploy/gvisor.json").read_text())
+    version = lock["version"]
+    require(f"runsc version release-{version}" in run(OPT / "bin/runsc", "--version").splitlines(),
+            f"Expected inspected runsc release-{version}")
     with (OPT / "bin/relay").open("rb") as executable:
         header = executable.read(64)
         require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\x00", "Expected amd64 relay")
@@ -285,18 +292,14 @@ def mount_pools(create=False):
     rootdir(ROOT / "state")
 
 
-def issue(domain, gateway, controller, proxy_network):
-    files = ("ca.crt", "runner.crt", "runner.key", "controller.env",
-             "control/control.json", "control/ca.crt", "control/client.crt", "control/client.key")
-    if any((ETC / name).exists() for name in files):
-        require(all((ETC / name).is_file() for name in files),
-                "Incomplete TLS enrollment: inspect before replacing any identity")
-        current = json.loads((CONTROL / "control.json").read_text())
-        require(current == controller_config(domain, gateway, current["peer_sha256"]),
-                "The enrolled domain or bridge differs from the selected installation")
-        owned_write(ETC / "compose.env", compose_environment(controller, proxy_network).encode(), 0o644)
-        return
-    with tempfile.TemporaryDirectory(prefix="publish-pair-", dir="/run") as tmp:
+def fingerprint(certificate):
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate.read_text())).hexdigest()
+
+
+def issue_identity(directory, domain, gateway):
+    rootdir(directory)
+    control = directory / "control"
+    with tempfile.TemporaryDirectory(prefix="publish-pair-", dir=RUNTIME_TMP) as tmp:
         work = Path(tmp)
         run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
             "-nodes", "-subj", "/CN=Publish private runner CA", "-days", "365",
@@ -312,31 +315,138 @@ def issue(domain, gateway, controller, proxy_network):
                 extensions += f"subjectAltName=IP:{gateway}\n"
             (work / "extensions").write_text(extensions)
             run("openssl", "x509", "-req", "-in", f"{name}.csr", "-CA", "ca.crt", "-CAkey", "ca.key",
-                "-CAcreateserial", "-days", "180", "-extfile", "extensions", "-out", f"{name}.crt", cwd=work)
-        def fingerprint(name):
-            der = ssl.PEM_cert_to_DER_cert((work / f"{name}.crt").read_text())
-            return hashlib.sha256(der).hexdigest()
-        CONTROL.mkdir(mode=0o750)
-        os.chmod(CONTROL, 0o750)
-        os.chown(CONTROL, 0, 10001)
+                "-CAcreateserial", "-days", LEAF_DAYS, "-extfile", "extensions", "-out", f"{name}.crt", cwd=work)
+        control.mkdir(mode=0o750)
+        os.chmod(control, 0o750)
+        os.chown(control, 0, 10001)
         for name in ("ca.crt", "runner.crt", "runner.key"):
-            owned_write(ETC / name, (work / name).read_bytes())
-        config = controller_config(domain, gateway, fingerprint("runner"))
+            owned_write(directory / name, (work / name).read_bytes())
+        config = controller_config(domain, gateway, fingerprint(work / "runner.crt"))
         for name in ("ca.crt", "client.crt", "client.key", "control.json"):
             data = json.dumps(config, indent=2).encode() if name == "control.json" else (work / name).read_bytes()
-            owned_write(CONTROL / name, data, 0o440)
-            os.chown(CONTROL / name, 0, 10001)
-        owned_write(ETC / "controller.env", f"CLIENT_PIN={fingerprint('client')}\nRUNNER_GATEWAY={gateway}\n".encode())
+            owned_write(control / name, data, 0o440)
+            os.chown(control / name, 0, 10001)
+        owned_write(directory / "controller.env", pairing_environment(gateway, work / "client.crt").encode())
+
+
+def pairing_environment(gateway, certificate):
+    return f"CLIENT_PIN={fingerprint(certificate)}\nRUNNER_GATEWAY={gateway}\n"
+
+
+def identity_permissions(directory):
+    control = directory / "control"
+    paths = {
+        directory: (0o700, 0), control: (0o750, 10001),
+        **{directory / name: (0o600, 0) for name in ("ca.crt", "runner.crt", "runner.key", "controller.env")},
+        **{control / name: (0o440, 10001) for name in ("ca.crt", "client.crt", "client.key", "control.json")},
+    }
+    for path, (mode, group) in paths.items():
+        safe(path)
+        require(path.exists() and stat.S_IMODE(path.stat().st_mode) == mode and path.stat().st_gid == group,
+                f"Invalid runner identity permissions for {path.name}")
+
+
+def validate_identity(directory, domain, gateway, remaining):
+    identity_permissions(directory)
+    control = directory / "control"
+    ca = directory / "ca.crt"
+    require(ca.read_bytes() == (control / "ca.crt").read_bytes(), "Runner and cabinet trust different certificates")
+    runner_cert = directory / "runner.crt"
+    client_cert = control / "client.crt"
+    expected = controller_config(domain, gateway, fingerprint(runner_cert))
+    require(json.loads((control / "control.json").read_text()) == expected
+            and (directory / "controller.env").read_text() == pairing_environment(gateway, client_cert),
+            "Runner identity pins, host or bridge differ")
+    for peer, certificate in (("server", runner_cert), ("client", client_cert)):
+        extra = ("-verify_ip", gateway) if peer == "server" else ()
+        run("openssl", "verify", "-purpose", f"ssl{peer}", "-CAfile", ca, *extra, certificate)
+        run("openssl", "x509", "-in", certificate, "-noout", "-checkend", remaining)
+        require(run("openssl", "x509", "-in", certificate, "-pubkey", "-noout")
+                == run("openssl", "pkey", "-in", certificate.with_suffix(".key"), "-pubout"),
+                f"The {peer} certificate and key differ")
+
+
+def issue(domain, gateway, controller, proxy_network):
+    if IDENTITY.exists():
+        validate_identity(IDENTITY, domain, gateway, 0)
+    else:
+        with tempfile.TemporaryDirectory(prefix=".publish-identity-", dir=ETC) as scratch:
+            fresh = Path(scratch) / "identity"
+            issue_identity(fresh, domain, gateway)
+            validate_identity(fresh, domain, gateway, (LEAF_DAYS - 1) * DAY_SECONDS)
+            fresh.rename(IDENTITY)
+    owned_write(ETC / "compose.env", compose_environment(controller, proxy_network).encode(), 0o644)
+
+
+@contextmanager
+def identity_lock():
+    path = ETC / "identity.lock"
+    safe(path)
+    with path.open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise SystemExit("Another runner identity operation is in progress") from error
+        yield
+
+
+def switch_identity(candidate):
+    previous = None
+    if IDENTITY.exists():
+        previous = Path(tempfile.mkdtemp(prefix="runner-identity-previous-", dir=ETC)) / "identity"
+        IDENTITY.rename(previous)
+    try:
+        candidate.rename(IDENTITY)
+    except BaseException:
+        if previous is not None:
+            previous.rename(IDENTITY)
+            previous.parent.rmdir()
+        raise
+    return previous
+
+
+def change_identity(checkout, previous):
+    host_preflight()
+    package_check()
+    domain = public_domain((checkout / ".env").read_text(encoding="utf-8"), checkout / "deploy/publish")
+    with identity_lock():
+        inactive()
+        proxy_network, _ = attached_proxy(checkout)
+        network = network_info(SYSTEM_DOCKER, NETWORK)
+        _, gateway, controller = runner_network(network)
+        require(not network.get("Containers"),
+                "Recreate the cabinet with base Compose before changing the runner identity")
         owned_write(ETC / "compose.env", compose_environment(controller, proxy_network).encode(), 0o644)
+        if previous is None:
+            with tempfile.TemporaryDirectory(prefix=".publish-identity-", dir=ETC) as scratch:
+                replacement = Path(scratch) / "identity"
+                issue_identity(replacement, domain, gateway)
+                validate_identity(replacement, domain, gateway, (LEAF_DAYS - 1) * DAY_SECONDS)
+                preserved = switch_identity(replacement)
+        else:
+            require(previous.parent.parent == ETC and previous.name == "identity"
+                    and previous.parent.name.startswith("runner-identity-previous-"),
+                    "Choose an identity backup printed by the runner operator")
+            validate_identity(previous, domain, gateway, 60)
+            preserved = switch_identity(previous)
+        for peer, path in (("Runner", IDENTITY / "runner.crt"), ("Cabinet", CONTROL / "client.crt")):
+            print(f"{peer} {run('openssl', 'x509', '-in', path, '-noout', '-enddate')}")
+    if preserved is not None:
+        print(f"Previous identity preserved at {preserved}")
+    print("From the release directory, run these commands in order.")
+    print("sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py start")
+    print("sudo docker compose --env-file .env --env-file /etc/minder-publish-runner/compose.env "
+          "-f compose.yaml -f deploy/applications/compose.applications.yaml up -d --wait")
+    print("sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py verify")
 
 
-def install_source(source, runsc, target):
+def install_source(source, lock, runsc, target):
     runtime = source / "runtime"
     names = ("private_runner.py", "runner.py", "volume_pool.py", "persistent_relay.py", "relay.c")
     payload = {target / "runtime" / name: (runtime / name).read_bytes() for name in names}
     for name in ("runner_admin.py", "docker.json", "containerd.toml", *UNITS, SLICE):
         payload[target / "deploy" / name] = (source / name).read_bytes()
-    lock = json.loads((source / "gvisor.json").read_text())
+    payload[target / "deploy/gvisor.json"] = (json.dumps(lock, indent=2) + "\n").encode()
     for name, digest in lock["files"].items():
         require(re.fullmatch(r"(?:gvisor-bin/)?[a-zA-Z0-9_-]+", name), "Invalid gVisor lock filename")
         path = runsc if name == "runsc" else runsc.parent / name
@@ -364,8 +474,7 @@ def install_source(source, runsc, target):
     owned_write(target / "SHA256SUMS", manifest.encode("ascii"))
 
 
-def runsc_package(package, source, temporary):
-    lock = json.loads((source / "gvisor.json").read_text())
+def runsc_package(package, lock, temporary):
     package_copy = temporary / "gvisor.deb"
     owned_write(package_copy, package.read_bytes())
     with package_copy.open("rb") as archive:
@@ -444,7 +553,8 @@ def prepare(checkout, package, subnet):
     with tempfile.TemporaryDirectory(prefix=".minder-publish-runner-", dir=OPT.parent) as scratch:
         temporary = Path(scratch)
         target = temporary / "new"
-        install_source(source, runsc_package(package, source, temporary), target)
+        lock = json.loads((source / "gvisor.json").read_text())
+        install_source(source, lock, runsc_package(package, lock, temporary), target)
         existing = existing_installation()
         rootdir(ROOT)
         storage_headroom()
@@ -456,7 +566,8 @@ def prepare(checkout, package, subnet):
         gateway, controller_address = ensure_runner_bridge(proxy_network, controller, subnet)
         mount_pools(create=True)
         rootdir(ETC)
-        issue(domain, gateway, controller_address, proxy_network)
+        with identity_lock():
+            issue(domain, gateway, controller_address, proxy_network)
         if existing and (OPT / "SHA256SUMS").read_bytes() == (target / "SHA256SUMS").read_bytes():
             return
         file_updates = {
@@ -525,10 +636,13 @@ def probe():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("preflight", "prepare", "mount", "engine", "peer", "start", "verify", "disable"))
+    parser.add_argument("action", choices=(
+        "preflight", "prepare", "mount", "engine", "peer", "start", "verify", "disable", "renew", "restore-identity",
+    ))
     parser.add_argument("--checkout", type=Path, default=Path.cwd())
     parser.add_argument("--runsc-deb", type=Path)
     parser.add_argument("--runner-subnet", type=ipaddress.IPv4Network)
+    parser.add_argument("--from-backup", type=Path)
     options = parser.parse_args()
     action = options.action
     os.umask(0o077)
@@ -547,24 +661,31 @@ def main():
     elif action == "start":
         host_preflight()
         package_check()
-        run("systemctl", "enable", "--now", UNITS[-1], UNITS[0])
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline:
-            try:
-                if probe():
-                    break
-            except (ConnectionError, TimeoutError):
-                pass
-            time.sleep(0.5)
-        else:
-            raise SystemExit("Runner startup timed out. Inspect minder-publish-runner.service.")
+        with identity_lock():
+            run("systemctl", "enable", "--now", UNITS[-1], UNITS[0])
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                try:
+                    if probe():
+                        break
+                except (ConnectionError, TimeoutError):
+                    pass
+                time.sleep(0.5)
+            else:
+                raise SystemExit("Runner startup timed out. Inspect minder-publish-runner.service.")
     elif action == "verify":
         verify(options.checkout.resolve())
+    elif action in {"renew", "restore-identity"}:
+        require(action != "restore-identity" or options.from_backup is not None, "Supply the saved path with --from-backup")
+        require(action != "renew" or options.from_backup is None, "--from-backup is for restore-identity")
+        previous = options.from_backup.absolute() if options.from_backup is not None else None
+        change_identity(options.checkout.resolve(), previous)
     else:
         package_check()
-        run("systemctl", "disable", UNITS[0], UNITS[-1])
-        for name in UNITS:
-            run("systemctl", "stop", name)
+        with identity_lock():
+            run("systemctl", "disable", UNITS[0], UNITS[-1])
+            for name in UNITS:
+                run("systemctl", "stop", name)
     print(f"Runner {action} complete")
 
 

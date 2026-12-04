@@ -49,6 +49,8 @@ def cli_instance(tmp_path):
             observed.append((self.command, self.path, dict(self.headers.items()), body))
             if self.headers.get("Authorization") != "Bearer " + PROFILE_TOKEN:
                 return self.reply(403, {"code": "unauthorized"})
+            if state["mode"] == "disabled":
+                return self.reply(303, {})
             if self.path == f"{API}/capabilities":
                 return self.reply(200, {"data": {"upload_limit": state.get("limit", 1000)}})
             if self.path == f"{API}/drafts":
@@ -130,6 +132,15 @@ def cli_instance(tmp_path):
         finally:
             server.shutdown()
             thread.join()
+
+
+def test_disabled_instance_reports_application_unavailability_without_upload(cli_instance):
+    cli, image, _, state, observed = cli_instance
+    state["mode"] = "disabled"
+    result = cli("app", "submit", image, "--name", "Test app", "--json")
+    assert result.returncode != 0
+    assert json.loads(result.stdout)["error"]["code"] == "app_hosting_unavailable"
+    assert [request[:2] for request in observed] == [("GET", f"{API}/capabilities")]
 
 
 def test_submit_sends_exact_archive_and_stages_without_starting(cli_instance):

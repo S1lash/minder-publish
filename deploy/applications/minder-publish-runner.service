@@ -3,15 +3,15 @@ Description=Private Minder Publish application runner
 Requires=minder-publish-runner-docker.service
 After=minder-publish-runner-docker.service docker.service
 StartLimitIntervalSec=60
-ConditionPathExists=/etc/minder-publish-runner/controller.env
+ConditionPathExists=/etc/minder-publish-runner/identity/controller.env
 
 [Service]
 Slice=minder-publish-apps.slice
 WorkingDirectory=/opt/minder-publish-runner
-EnvironmentFile=/etc/minder-publish-runner/controller.env
+EnvironmentFile=/etc/minder-publish-runner/identity/controller.env
 Environment=DOCKER_HOST=unix:///run/minder-publish-runner/docker.sock
 UMask=0077
-ExecStart=/usr/bin/python3 -B /opt/minder-publish-runner/runtime/private_runner.py --listen ${RUNNER_GATEWAY} --port 9843 --client-sha256 ${CLIENT_PIN} --certificate /etc/minder-publish-runner/runner.crt --private-key /etc/minder-publish-runner/runner.key --client-ca /etc/minder-publish-runner/ca.crt --state-dir /var/lib/minder-publish-runner/state --staging-root /var/lib/minder-publish-runner/intake --engine-root /var/lib/minder-publish-runner/engine --data-root /var/lib/minder-publish-runner/data --docker-socket /run/minder-publish-runner/docker.sock --relay-binary /opt/minder-publish-runner/bin/relay --slots 2 --cpu-millis 1000 --memory-mib 2048 --data-mib 1536 --max-apps 10 --max-images 24 --max-image-mib 256 --reserve-mib 128
+ExecStart=/usr/bin/python3 -B /opt/minder-publish-runner/runtime/private_runner.py --listen ${RUNNER_GATEWAY} --port 9843 --client-sha256 ${CLIENT_PIN} --certificate /etc/minder-publish-runner/identity/runner.crt --private-key /etc/minder-publish-runner/identity/runner.key --client-ca /etc/minder-publish-runner/identity/ca.crt --state-dir /var/lib/minder-publish-runner/state --staging-root /var/lib/minder-publish-runner/intake --engine-root /var/lib/minder-publish-runner/engine --data-root /var/lib/minder-publish-runner/data --docker-socket /run/minder-publish-runner/docker.sock --relay-binary /opt/minder-publish-runner/bin/relay --slots 2 --cpu-millis 1000 --memory-mib 2048 --data-mib 1536 --max-apps 10 --max-images 24 --max-image-mib 256 --reserve-mib 128
 TimeoutStopSec=180
 Restart=on-failure
 RestartSec=5s

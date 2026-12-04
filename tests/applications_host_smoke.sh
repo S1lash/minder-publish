@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 # On a disposable Ubuntu x86-64 host, run from a fresh source checkout with a signed runsc archive.
-set -euo pipefail
+set -Eeuo pipefail
+
+phase="check disposable host and checkout"
+trap 'printf "Applications smoke failed during %s near line %s\n" "$phase" "$LINENO" >&2' ERR
+
+begin() {
+  phase=$1
+  printf '\nApplications smoke will %s\n' "$phase"
+}
 
 test "$#" -eq 1
 runsc_package=$(realpath "$1")
@@ -33,11 +41,18 @@ services:
 YAML
 
 cleanup() {
+  local status=$?
+  trap - ERR EXIT
+  set +e
+  if test "$status" -ne 0; then
+    compose ps --all
+  fi
   compose down --volumes >/dev/null
   if test -f /opt/minder-publish-runner/deploy/runner_admin.py; then
     run_admin disable
   fi
   rm -rf -- "$scratch"
+  exit "$status"
 }
 trap cleanup EXIT
 
@@ -53,6 +68,23 @@ owner() {
     -H "X-CSRF-Token: $csrf" "$@"
 }
 
+expect_status() {
+  local expected=$1 label=$2 actual
+  shift 2
+  actual=$("$@" --output /dev/null --write-out '%{http_code}')
+  printf '%s returned HTTP %s, expected %s\n' "$label" "$actual" "$expected"
+  test "$actual" = "$expected"
+}
+
+expect_applications() {
+  local expected=$1 actual
+  actual=$(request "$host" --fail "$control/api/v1/capabilities" |
+    jq -r 'if (.data.applications | type) == "boolean" then .data.applications else "missing" end')
+  printf 'Applications capability is %s, expected %s\n' "$actual" "$expected"
+  test "$actual" = "$expected"
+}
+
+begin 'build and start the standard files and sites service'
 cp .env.example .env
 python3 deploy/publish/render_config.py --env-file .env --output deploy/publish/nginx.conf
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 \
@@ -65,26 +97,34 @@ compose build
 password=$(openssl rand -hex 24)
 printf '%s\n' "$password" | compose run --rm --no-deps -T app bootstrap --username owner --password-stdin
 compose up -d --wait --wait-timeout 100
-request "$host" --fail "$control/healthz" >/dev/null
+begin 'verify HTTPS, sign in and check Applications are disabled'
+expect_status 200 'Control health check' request "$host" "$control/healthz"
 login=$(printf '{"username":"owner","password":"%s"}' "$password" |
   request "$host" --fail -c "$scratch/owner.cookies" -H "Origin: $control" \
     -H 'Content-Type: application/json' --data-binary @- "$control/api/v1/auth/login")
 csrf=$(jq -er .data.csrf_token <<< "$login")
-test "$(request "$host" -b "$scratch/owner.cookies" -o /dev/null -w '%{http_code}' "$api")" = 404
+expect_applications false
+expect_status 404 'Unavailable application catalog after legacy routing' request "$host" --location \
+  -b "$scratch/owner.cookies" "$api"
 
+begin 'verify the host and prepare the public runner'
 sudo python3 deploy/applications/runner_admin.py preflight
 df -h /var/lib
 sudo python3 deploy/applications/runner_admin.py prepare --runsc-deb "$runsc_package"
+begin 'enable Applications and verify the runner connection'
 run_admin start
 with_apps up -d --wait --wait-timeout 100
 run_admin verify
+expect_applications true
 
-runner_url=$(sudo jq -er .url /etc/minder-publish-runner/control/control.json)
-if sudo curl --silent --max-time 5 --cacert /etc/minder-publish-runner/ca.crt "$runner_url/v1/ready" >/dev/null; then
+runner_identity=/etc/minder-publish-runner/identity
+runner_url=$(sudo jq -er .url "$runner_identity/control/control.json")
+if sudo curl --silent --max-time 5 --cacert "$runner_identity/ca.crt" "$runner_url/v1/ready" >/dev/null; then
   echo "Unexpected response from the runner without a client certificate." >&2
   exit 1
 fi
 
+begin 'build two Linux image archives and launch the first approved build'
 mkdir "$scratch/build"
 cat > "$scratch/build/Dockerfile" <<'DOCKERFILE'
 FROM scratch
@@ -97,7 +137,7 @@ for release in 1 2; do
   cc -static -Wall -Wextra -Werror -O2 "-DREVISION=$release" tests/fixtures/application_host_counter.c \
     -o "$scratch/build/service"
   sudo docker build -t "minder-publish-acceptance:$release" "$scratch/build"
-  sudo docker save -o "$scratch/counter-$release.tar" "minder-publish-acceptance:$release"
+  sudo docker save "minder-publish-acceptance:$release" > "$scratch/counter-$release.tar"
   tar -tf "$scratch/counter-$release.tar" > "$scratch/archive-$release.txt"
   grep -Fxq oci-layout "$scratch/archive-$release.txt"
   grep -Fxq manifest.json "$scratch/archive-$release.txt"
@@ -135,7 +175,7 @@ short_url=$(jq -er .data.short_url <<< "$first")
 open_url=$(jq -er .data.open_url <<< "$first")
 origin="https://a-$id.$host"
 app_host=${origin#https://}
-test "$(request "$host" -o /dev/null -w '%{http_code}' "$short_url")" = 404
+expect_status 404 'Signed-out private application link' request "$host" "$short_url"
 
 open_app() {
   local ticket
@@ -145,21 +185,48 @@ open_app() {
     --data-urlencode "ticket=$ticket" "$origin/__mp/app/session" >/dev/null
   request "$app_host" --fail -b "$scratch/viewer.cookies" "$origin/__mp/app/landing" >/dev/null
 }
+begin 'open the owner link and write persistent data'
 open_app
 request "$app_host" --fail -b "$scratch/viewer.cookies" -H "Origin: $origin" -X POST "$origin/" |
   grep -Fx 'revision=1 value=41'
+begin 'update the application and verify the link and persisted data'
 next=$(stage_revision 2 "$(jq -er .data.version <<< "$first")" | start_revision)
 test "$(jq -er .data.short_url <<< "$next")" = "$short_url"
 test "$(jq -er .data.open_url <<< "$next")" = "$open_url"
 open_app
 request "$app_host" --fail -b "$scratch/viewer.cookies" "$origin/" | grep -Fx 'revision=2 value=41'
 owner "$api" | jq -e '.data.usage.capacity.slots.used == 1 and .data.usage.capacity.storage_mib.used == 24'
+begin 'delete the application and release its storage and slot'
 owner -X DELETE -H "X-Publish-Expected-Version: $(jq -er .data.version <<< "$next")" "$api/$id" |
   jq -e '.data.status == "deleted"'
 owner "$api" | jq -e '.data.usage.capacity.slots.used == 0 and .data.usage.capacity.storage_mib.used == 0'
-test "$(request "$host" -b "$scratch/owner.cookies" -o /dev/null -w '%{http_code}' "$short_url")" = 404
+expect_status 404 'Deleted application link' request "$host" -b "$scratch/owner.cookies" "$short_url"
 
+begin 'disable Applications and confirm file and site mode'
 compose up -d --wait --wait-timeout 100
 run_admin disable
-test "$(request "$host" -b "$scratch/owner.cookies" -o /dev/null -w '%{http_code}' "$api")" = 404
-request "$host" --fail "$control/healthz" >/dev/null
+expect_applications false
+expect_status 404 'Unavailable application catalog after legacy routing' request "$host" --location \
+  -b "$scratch/owner.cookies" "$api"
+expect_status 200 'Control health check' request "$host" "$control/healthz"
+
+begin 'renew the private identity and verify the new pins'
+prior_pin=$(sudo jq -er .peer_sha256 "$runner_identity/control/control.json")
+renewal=$(run_admin renew)
+printf '%s\n' "$renewal"
+backup=$(sed -n 's/^Previous identity preserved at //p' <<< "$renewal")
+test -n "$backup"
+test "$(sudo jq -er .peer_sha256 "$runner_identity/control/control.json")" != "$prior_pin"
+run_admin start
+with_apps up -d --wait --wait-timeout 100
+run_admin verify
+expect_applications true
+begin 'restore the previous private identity and verify the rollback'
+compose up -d --wait --wait-timeout 100
+run_admin disable
+run_admin restore-identity --from-backup "$backup"
+test "$(sudo jq -er .peer_sha256 "$runner_identity/control/control.json")" = "$prior_pin"
+run_admin start
+with_apps up -d --wait --wait-timeout 100
+run_admin verify
+expect_applications true

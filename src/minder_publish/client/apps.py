@@ -101,7 +101,8 @@ class AppClient:
         try:
             result = self.client.request(method, f"{APP_API}/{path}", response_limit=RESPONSE_LIMIT, **kwargs)
         except ClientError as error:
-            if error.status == 404 and error.code in {"not_found", "http_error"}:
+            if (error.status == 404 and error.code in {"not_found", "http_error"}
+                    or error.status == 303 and error.code == "http_error"):
                 raise ClientError(
                     "app_hosting_unavailable", "This instance does not offer application hosting.", status=404,
                     action="Use an instance with Applications configured, or publish files and built sites here.",

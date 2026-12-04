@@ -235,6 +235,35 @@ runner's state, pools and configuration. Switch to base Compose and disable the
 runner, then prepare and verify the new release. Keep the prior release and its
 matching data together for recovery.
 
+### Renew the runner connection
+
+The private runner and cabinet certificates expire after 180 days. Renew them
+before they expire. The public wildcard certificate uses its own renewal process.
+Schedule a maintenance window for Applications. The base cabinet can continue
+serving files and sites while the runner is stopped.
+
+From the release directory, switch to base Compose, stop the runner and issue
+the new pair with fresh pins.
+
+```sh
+sudo docker compose -f compose.yaml up -d --wait
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py disable
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py renew
+```
+
+`renew` prints both expiration dates, the root-only backup path and the exact
+commands to start the runner, re-enable Applications and verify the new
+connection. Run those commands in order, then start and open an application.
+
+If verification fails, switch to base Compose and disable the runner again.
+Use the previous identity path printed by `renew` while its certificates remain
+valid, then run the restart and verification commands printed by the restore.
+
+```sh
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py restore-identity \
+  --from-backup /etc/minder-publish-runner/runner-identity-previous-EXAMPLE/identity
+```
+
 ## Connect an AI tool
 
 The control origin's `/` shows a neutral page to a signed-out visitor, with guidance
