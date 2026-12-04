@@ -192,6 +192,8 @@ def package_check():
 def host_preflight():
     require(os.geteuid() == 0 and os.uname().sysname == "Linux" and os.uname().machine == "x86_64",
             "Applications require root on Ubuntu 24.04 x86-64")
+    for directory in (OPT.parent, ETC.parent, ROOT.parent, Path("/etc/systemd/system")):
+        safe(directory)
     settings = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
     require(settings.get("ID", "").strip('"') == "ubuntu" and settings.get("VERSION_ID", "").strip('"') == "24.04",
             "Applications require Ubuntu 24.04")

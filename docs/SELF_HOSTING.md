@@ -191,6 +191,8 @@ memory and storage have separate limits and are shown in **Usage**.
    larger of 12 GiB and 25% of the filesystem free. Budget separately for existing
    material data, backups and OS headroom. Install `python3`, `build-essential`,
    `libc6-dev`, `e2fsprogs`, `openssl`, `iproute2` and `util-linux`.
+   The installation parents `/opt`, `/etc`, `/var/lib` and `/etc/systemd/system`
+   must be real root-owned directories without group or other write access.
 2. Use Docker Engine 29.10.0 and containerd 2.4.2 for this release. Download the
    amd64 `runsc` Debian archive from `deb_url` in
    [gvisor.json](../deploy/applications/gvisor.json). Keep the archive for the

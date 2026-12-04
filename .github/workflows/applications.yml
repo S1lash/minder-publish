@@ -34,6 +34,12 @@ jobs:
             fi
           done
           df -h /var/lib
+      - name: Verify the installed runner path on the disposable host
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -d /opt && test ! -L /opt
+          sudo chown root:root /opt
+          sudo chmod go-w /opt
       - name: Install the qualified runtime on the disposable host
         run: |
           read -r engine_version containerd_version gvisor_archive < <(

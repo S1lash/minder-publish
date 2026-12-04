@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 import runpy
 import shutil
 import subprocess
@@ -20,6 +21,23 @@ def runner_network(subnet="192.168.172.0/29", gateway="192.168.172.1", **changes
         "Labels": {"io.minder.publish.network": "runner"},
         "IPAM": {"Config": [{"Subnet": subnet, "Gateway": gateway}]},
     } | changes
+
+
+def test_preflight_rejects_an_untrusted_installation_parent_before_host_commands(monkeypatch):
+    preflight = INSTALLER["host_preflight"]
+    monkeypatch.setattr(INSTALLER["os"], "geteuid", lambda: 0)
+    linux = SimpleNamespace(sysname="Linux", machine="x86_64")
+    monkeypatch.setattr(INSTALLER["os"], "uname", lambda: linux)
+    parents = []
+
+    def reject_untrusted_parent(path):
+        parents.append(path)
+        raise SystemExit("Unsafe ownership or mode")
+
+    monkeypatch.setitem(preflight.__globals__, "safe", reject_untrusted_parent)
+    with pytest.raises(SystemExit, match="Unsafe ownership or mode"):
+        preflight()
+    assert parents == [INSTALLER["OPT"].parent]
 
 
 def test_runner_bridge_uses_only_its_owned_private_subnet():
