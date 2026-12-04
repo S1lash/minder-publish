@@ -138,8 +138,12 @@ DOCKERFILE
 for release in 1 2; do
   cc -static -Wall -Wextra -Werror -O2 "-DREVISION=$release" tests/fixtures/application_host_counter.c \
     -o "$scratch/build/service"
-  sudo docker build -t "minder-publish-acceptance:$release" "$scratch/build"
-  sudo docker save "minder-publish-acceptance:$release" > "$scratch/counter-$release.tar"
+  sudo docker build --platform linux/amd64 --provenance=false --sbom=false \
+    -t "minder-publish-acceptance:$release" "$scratch/build"
+  sudo docker image save --platform linux/amd64 "minder-publish-acceptance:$release" \
+    > "$scratch/counter-$release.tar"
+  tar -xOf "$scratch/counter-$release.tar" manifest.json | jq -e 'length == 1'
+  tar -xOf "$scratch/counter-$release.tar" index.json | jq -e '.manifests | length == 1'
   tar -tf "$scratch/counter-$release.tar" > "$scratch/archive-$release.txt"
   grep -Fxq oci-layout "$scratch/archive-$release.txt"
   grep -Fxq manifest.json "$scratch/archive-$release.txt"
@@ -164,7 +168,8 @@ start_revision() {
   jq -c '.data | {revision_id:.id,digest,expected_version:.app.version}' |
     owner -H 'Content-Type: application/json' --data-binary @- "$api/$id/start"
 }
-first=$(stage_revision 1 | start_revision)
+first_staged=$(stage_revision 1)
+first=$(start_revision <<< "$first_staged")
 private_docker() { sudo docker --host unix:///run/minder-publish-runner/docker.sock "$@"; }
 sandbox=$(private_docker ps -q)
 test -n "$sandbox"
@@ -192,7 +197,8 @@ open_app
 request "$app_host" --fail -b "$scratch/viewer.cookies" -H "Origin: $origin" -X POST "$origin/" |
   grep -Fx 'revision=1 value=41'
 begin 'update the application and verify the link and persisted data'
-next=$(stage_revision 2 "$(jq -er .data.version <<< "$first")" | start_revision)
+next_staged=$(stage_revision 2 "$(jq -er .data.version <<< "$first")")
+next=$(start_revision <<< "$next_staged")
 test "$(jq -er .data.short_url <<< "$next")" = "$short_url"
 test "$(jq -er .data.open_url <<< "$next")" = "$open_url"
 open_app

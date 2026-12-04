@@ -220,8 +220,17 @@ memory and storage have separate limits and are shown in **Usage**.
 
 From **Connection**, use a CLI device with **Manage materials** and choose
 **Allow app drafts** for that device. Copy its setup instructions. Test with an
-application you can discard. Approve its first start, open the short link as
-owner and guest, then update the build and check that the link and data carry over.
+application you can discard. Export one runnable Linux amd64 image. For example,
+run these commands from the application’s build directory.
+
+```sh
+docker buildx build --load --platform linux/amd64 --provenance=false --sbom=false -t my-app:1 .
+docker image save --platform linux/amd64 --output my-app.tar my-app:1
+```
+
+Submit the archive with `minder-publish app submit my-app.tar --name "My app"`.
+Approve its first start, open the short link as owner and guest, then update
+the build and check that the link and data carry over.
 
 To disable the feature, recreate the cabinet using base Compose and then stop
 the runner. The runner pools and application data are retained.
