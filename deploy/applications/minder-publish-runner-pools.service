@@ -1,0 +1,13 @@
+[Unit]
+Description=Verify and mount reserved Publish application filesystems
+Before=docker.service minder-publish-runner-containerd.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Slice=minder-publish-apps.slice
+ExecStart=/usr/bin/python3 -B /opt/minder-publish-runner/deploy/runner_admin.py mount
+
+[Install]
+WantedBy=multi-user.target

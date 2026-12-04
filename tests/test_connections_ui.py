@@ -1,6 +1,5 @@
 """Connection instructions never outlive their owner view or expose credentials."""
 
-import base64
 import json
 import shutil
 import subprocess
@@ -15,10 +14,12 @@ WEB = Path(__file__).resolve().parents[1] / "src/minder_publish/server/web"
     not shutil.which("node"), reason="Node is required for UI state checks"
 )
 def test_provider_setup_uses_real_assets_and_ignores_stale_async_results():
-    source = (WEB / "connection.js").read_bytes()
     script = r"""
 import assert from 'node:assert/strict';
-const {mountConnection} = await import('data:text/javascript;base64,'+SOURCE);
+import {pathToFileURL} from 'node:url';
+const moduleURL=pathToFileURL(process.argv[2]);
+const {mountConnection} = await import(moduleURL);
+const {mountApplicationConnection}=await import(new URL('./applications-connection.js',moduleURL));
 globalThis.document={documentElement:{lang:'en'}};
 globalThis.location={href:'https://publish.test/'};
 const copied=[];let openedLimits=0;
@@ -37,13 +38,18 @@ class Root {
   addEventListener(type,handler,{signal}){this.handlers.add(handler);signal.addEventListener('abort',()=>this.handlers.delete(handler));}
   contains(){return true;}
   querySelector(selector){if(selector==='[data-upload-limits]')return this.innerHTML.includes('data-upload-limits')?(this.disclosure=disclosureFixture()):null;return selector==='.connection-copy-status'?this.status:this.fallback;}
-  async click(dataset={},attributes=[]){const button={dataset,disabled:false,isConnected:true,hasAttribute:name=>attributes.includes(name)};button.closest=()=>button;for(const handler of this.handlers)await handler({target:button});return button;}
+  async click(dataset={},attributes=[]){const button={dataset,disabled:false,isConnected:true,hasAttribute:name=>attributes.includes(name),getAttribute(){},setAttribute(){}};button.closest=()=>button;for(const handler of this.handlers)await handler({target:button});return button;}
 }
 const distribution={instance_url:'https://publish.test',mcp_url:'https://publish.test/mcp',client:{available:true,version:'0.2.0',filename:'client.whl',sha256:'a'.repeat(64)},assets:{'client.whl':{url:'https://publish.test/downloads/client.whl'},'minder-publish-skill.zip':{url:'https://publish.test/downloads/minder-publish-skill.zip'},'minder-publish-plugin.zip':{url:'https://publish.test/downloads/minder-publish-plugin.zip',sha256:'b'.repeat(64)}},install_prompts:{codex:'INSTALL_CODEX_PUBLIC',claude:'INSTALL_CLAUDE_PUBLIC'},skill_prompts:{codex:'SKILL_CODEX_PUBLIC',claude:'SKILL_CLAUDE_PUBLIC'}};
 const values={ '/capabilities':{limits:{file_bytes:109,upload_payload_bytes:180,site_expanded_bytes:560,site_files:50}},'/distribution':distribution,'/connections':{enabled:true,connections:[{id:'one',name:'Test app',scopes:['materials:manage'],created_at:'2026-11-18T00:00:00Z'}]},'/tokens':[{id:'a',name:'Computer one',scope:'materials:manage',token:'MUST_NEVER_RENDER'},{id:'b',name:'Computer two',scope:'materials:read'}] };
 function options(root,api=async path=>values[path],state={active:true}){return{root,api,t,escape,date:x=>x,bytes:x=>String(x)+" units",onOpenLimits:()=>openedLimits++,onCreateToken:()=>{},onError:error=>{throw error;},isCurrent:()=>state.active};}
 const root=new Root();await mountConnection(options(root));
 assert(root.innerHTML.includes('data-connection-provider="codex"'));
+assert(root.innerHTML.indexOf('Manage connected apps and devices')>root.innerHTML.indexOf('Choose your assistant'));
+assert(root.innerHTML.includes('Manage materials')&&root.innerHTML.includes('Read materials'));
+const unsupportedCalls=[];
+await mountConnection(options(new Root(),async path=>{unsupportedCalls.push(path);return values[path];}));
+assert(!unsupportedCalls.includes('/apps'));
 assert(!root.innerHTML.includes('MUST_NEVER_RENDER'));
 function assertLocal(markup){
  const main=markup.split('<ol class="connection-setup-steps">')[1].split('</ol>')[0];
@@ -134,12 +140,58 @@ await mountConnection(options(shared));for(const resolve of older)resolve();awai
 assert(shared.innerHTML.includes('Computer one'));assert(!shared.innerHTML.includes('OLD_TOKEN_NAME'));
 assert.equal(shared.handlers.size,1);
 const failedRoot=new Root(),failedState={active:true};let reject;
-const failure=mountConnection({...options(failedRoot,()=>new Promise((resolve,fail)=>{reject=fail;}),failedState),onError:()=>errors++});
+const failure=mountConnection({...options(failedRoot,path=>path==='/connections'?new Promise((resolve,fail)=>{reject=fail;}):values[path],failedState),onError:()=>errors++});
 failedState.active=false;reject(new Error('Expired session'));await failure;assert.equal(errors,0);
+const partial=new Root(),sectionRequests=[];
+let setupAvailable=false;
+await mountConnection(options(partial,async path=>{
+ sectionRequests.push(path);
+ if(path==='/distribution'&&!setupAvailable)throw new Error('INTERNAL DIAGNOSTIC');
+ return values[path];
+}));
+assert(partial.innerHTML.includes('Could not load setup instructions.'));
+assert(partial.innerHTML.includes('Computer one'),'working device list survives setup failure');
+assert(!partial.innerHTML.includes('INTERNAL DIAGNOSTIC'));
+setupAvailable=true;
+await partial.click({connectionRetry:'distribution'});
+assert(partial.innerHTML.includes('Install the tool and skill'));
+assert(!partial.innerHTML.includes('Could not load setup instructions.'));
+assert.deepEqual(sectionRequests,['/distribution','/connections','/tokens','/capabilities','/distribution']);
+
+let intakeUntil=null,applyIntake=true,readApps=true;
+const device=values['/tokens'][0],intakeRequests=[];
+const section={contains:()=>false};
+const draftAccess=mountApplicationConnection({
+ root:{querySelector:()=>section},current:()=>true,t:value=>value,escape,date:x=>x,renderManagement(){},onError:error=>{throw error;},
+ async api(path,options){
+  intakeRequests.push(options?.method??'GET');
+  if(path==='/apps'){
+   if(!readApps)throw new TypeError('PRIVATE REQUEST DIAGNOSTIC');
+   return {cli_devices:[{id:device.id,intake_until:intakeUntil}]};
+  }
+  if(applyIntake)intakeUntil=options.method==='PUT'?Date.now()/1000+3600:null;
+  throw new TypeError('PRIVATE REQUEST DIAGNOSTIC');
+ },
+});
+const intakeTrigger=intakeActive=>({dataset:{connectionIntake:device.id,intakeActive},setAttribute(){}});
+await draftAccess.load();
+assert.match(draftAccess.row(device).action,/Allow app drafts/);
+await draftAccess.handle(intakeTrigger('false'));
+assert.deepEqual(intakeRequests,['GET','PUT','GET']);
+assert.match(draftAccess.row(device).action,/Close app draft intake/,'the successful write is read back without repetition');
+applyIntake=false;readApps=false;
+await draftAccess.handle(intakeTrigger('true'));
+assert.match(draftAccess.row(device).action,/Check status/);
+assert.doesNotMatch(draftAccess.row(device).status,/PRIVATE REQUEST DIAGNOSTIC|App drafts allowed until/);
+readApps=true;
+await draftAccess.handle(intakeTrigger('true'));
+assert.deepEqual(intakeRequests.slice(-3),['DELETE','GET','GET'],'check status only repeats the read');
+assert.match(draftAccess.row(device).action,/Close app draft intake/);
 console.log(JSON.stringify({keys:[...keys]}));
-""".replace("SOURCE", json.dumps(base64.b64encode(source).decode()), 1)
+"""
     result = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
+        ["node", "--input-type=module", "-", str(WEB / "connection.js")],
+        input=script,
         capture_output=True,
         text=True,
         check=False,

@@ -91,6 +91,15 @@ async def test_project_attribution_replaces_source_link_on_all_guest_surfaces(tm
             assert "GitHub" not in footer and source not in footer
             assert f'href="{project}"' in footer
             assert f'data-i18n="{PROJECT_LABEL}">{PROJECT_LABEL}<' in footer
+        private, _ = await publish(app, client)
+        for path, heading, status in (
+            (urlsplit(private["stable_url"]).path, "This link is unavailable.", 404),
+            ("/p/missing-material", "This link is unavailable.", 404),
+        ):
+            response = await client.get(path, headers={"Accept": "text/html"})
+            assert response.status_code == status
+            assert f"<h1>{heading}</h1>" in response.text
+            assert source_footer_markup(response).count(f'href="{project}"') == 1
         material, _ = await publish(app, client, access="password", password="gate-password")
         client.cookies.set("mp_lang", "ru")
         gate = await client.get(urlsplit(material["stable_url"]).path)

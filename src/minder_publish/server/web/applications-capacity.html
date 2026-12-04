@@ -1,0 +1,47 @@
+      <details id="capacity" class="capacity" hidden>
+        <summary aria-labelledby="capacity-label">
+          <svg class="capacity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 19h16M7 15v-4m5 4V5m5 10V8"/></svg>
+          <span id="capacity-label" class="capacity-label" data-i18n="Usage">Usage</span>
+        </summary>
+        <section class="capacity-panel" aria-labelledby="capacity-title">
+          <div class="capacity-heading">
+            <h2 id="capacity-title" data-i18n="Capacity">Capacity</h2>
+            <span data-i18n="Used / limit">Used / limit</span>
+          </div>
+          <section class="capacity-group" data-capacity-group="materials" aria-labelledby="capacity-materials-title">
+            <h3 id="capacity-materials-title" data-i18n="Materials">Materials</h3>
+            <div class="capacity-peak" hidden>
+              <svg class="capacity-meter" viewBox="0 0 36 36" aria-hidden="true"><circle class="capacity-track" cx="18" cy="18" r="15"/><circle class="capacity-fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="0 100"/></svg>
+              <span data-capacity="fullest"></span>
+            </div>
+            <dl class="capacity-values">
+              <div><dt data-i18n="Storage in use">Storage in use</dt><dd data-capacity="storage"></dd></div>
+              <div><dt data-i18n="Catalog records">Catalog records</dt><dd data-capacity="records"></dd></div>
+              <div><dt data-i18n="Reserved">Reserved</dt><dd data-capacity="reserved"></dd></div>
+            </dl>
+            <p data-i18n="Retained records count towards the catalog limit.">Retained records count towards the catalog limit.</p>
+            <p data-i18n="Reserved storage covers operations in progress.">Reserved storage covers operations in progress.</p>
+            <p role="status" data-capacity="status"></p>
+          </section>
+          <section class="capacity-group" data-capacity-group="applications" aria-labelledby="capacity-applications-title" hidden>
+            <h3 id="capacity-applications-title" data-i18n="Applications">Applications</h3>
+            <div class="capacity-peak" hidden>
+              <svg class="capacity-meter" viewBox="0 0 36 36" aria-hidden="true"><circle class="capacity-track" cx="18" cy="18" r="15"/><circle class="capacity-fill" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="0 100"/></svg>
+              <span data-capacity="fullest"></span>
+            </div>
+            <dl class="capacity-values">
+              <div><dt data-i18n="Applications">Applications</dt><dd data-capacity="applications"></dd></div>
+              <div><dt data-i18n="Running slots">Running slots</dt><dd data-capacity="slots"></dd></div>
+              <div><dt data-i18n="CPU reserved">CPU reserved</dt><dd data-capacity="cpu_millis"></dd></div>
+              <div><dt data-i18n="Memory reserved">Memory reserved</dt><dd data-capacity="memory_mib"></dd></div>
+              <div><dt data-i18n="Persistent storage">Persistent storage</dt><dd data-capacity="storage_mib"></dd></div>
+            </dl>
+            <p data-i18n="Drafts and stopped applications count towards the catalog limit.">Drafts and stopped applications count towards the catalog limit.</p>
+            <p data-i18n="CPU and memory show reserved capacity. Persistent storage remains allocated when an application stops.">CPU and memory show reserved capacity. Persistent storage remains allocated when an application stops.</p>
+            <p role="status" data-capacity="status"></p>
+          </section>
+          <div class="capacity-footer">
+            <button type="button" data-capacity="refresh" data-i18n="Refresh usage">Refresh usage</button>
+          </div>
+        </section>
+      </details>

@@ -1,0 +1,26 @@
+services:
+  app:
+    environment:
+      PUBLISH_APP_HOSTING: enabled
+      PUBLISH_APP_RUNNER_CONFIG: /run/publish-runner/control.json
+      PUBLISH_TRUSTED_PROXIES: "${PUBLISH_APPLICATIONS_PROXY_CIDR:?prepare the Applications runner first}"
+    volumes:
+      - type: bind
+        source: /etc/minder-publish-runner/identity/control
+        target: /run/publish-runner
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /var/lib/minder-publish-runner/control-stage/uploads
+        target: /app-staging
+        bind:
+          create_host_path: false
+    networks:
+      backend: {}
+      runner:
+        ipv4_address: "${PUBLISH_APPLICATIONS_CONTROLLER_IP:?prepare the Applications runner first}"
+networks:
+  runner:
+    external: true
+    name: minder-publish-runner-link

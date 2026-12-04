@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import posixpath
 import re
 import sqlite3
 import time
@@ -15,8 +16,15 @@ from starlette.responses import JSONResponse
 
 from minder_publish.errors import PublishError
 
+from .config import policy_section
+
 logger = logging.getLogger("minder_publish.http")
 SAFE_REQUEST_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+PRIVATE_APPLICATION_ASSET = re.compile(r"/static/applications(?:-[a-z]+)?\.(?:css|html|js|json)")
+
+
+def request_identifier(value: str) -> str:
+    return value if SAFE_REQUEST_ID.fullmatch(value) else uuid.uuid4().hex
 
 
 def problem(error: PublishError, request_id: str = "") -> JSONResponse:
@@ -103,9 +111,7 @@ class Admission:
             k.decode("latin1").lower(): v.decode("latin1") for k, v in scope["headers"]
         }
         path, method = scope["path"], scope["method"]
-        request_id = headers.get("x-request-id", "")
-        if not SAFE_REQUEST_ID.fullmatch(request_id):
-            request_id = uuid.uuid4().hex
+        request_id = request_identifier(headers.get("x-request-id", ""))
         state = scope.setdefault("state", {})
         state["request_id"] = request_id
         started, status = time.monotonic(), 500
@@ -190,7 +196,9 @@ class Admission:
                     and path not in ("/__mp/start", "/__mp/accept")
                 ):
                     raise PublishError("not_found", 404)
-            public_asset = control and method in ("GET", "HEAD") and path.startswith("/static/")
+            static_asset = control and path.startswith("/static/")
+            private_app_asset = static_asset and PRIVATE_APPLICATION_ASSET.fullmatch(posixpath.normpath(path))
+            public_asset = static_asset and method in ("GET", "HEAD") and not private_app_asset
             if control and not public_asset:
                 resolver = scope.get("minder_publish.internal_mcp_principal")
                 authorization = headers.get("authorization")
@@ -218,6 +226,10 @@ class Admission:
                 else:
                     principal = self.auth.session(owner_raw)
             state["principal"] = principal
+            if private_app_asset and not (
+                self.config.app_hosting_mode == "enabled" and principal and principal.owner
+            ):
+                raise PublishError("not_found", 404)
             protected = (
                 control
                 and path.startswith("/api/")
@@ -266,6 +278,12 @@ class Admission:
                 and method == "PUT"
             ):
                 maximum = int(self.config.ceilings["upload_payload_bytes"])
+            if (
+                control and self.config.app_hosting_mode == "enabled" and self.config.app_runner_config
+                and re.fullmatch(r"/api/v1/apps/(?:cli/)?[a-f0-9]{32}/images/sha256:[a-f0-9]{64}", path)
+                and method == "PUT"
+            ):
+                maximum = policy_section("app_hosting")["transport"]["upload_limit"]
             if control and (
                 path == "/api/publish"
                 or re.fullmatch(r"/api/artifact/[^/]+/content", path)

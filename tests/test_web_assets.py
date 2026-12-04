@@ -37,6 +37,9 @@ class AssetParser(HTMLParser):
 
 def test_catalog_covers_static_and_literal_dynamic_messages():
     messages = json.loads((WEB / "messages.json").read_text())
+    extensions = json.loads((WEB / "applications-messages.json").read_text())
+    assert messages.keys().isdisjoint(extensions)
+    messages.update(extensions)
     parser = AssetParser()
     for entry in WEB.glob("*.html"):
         parser.feed(entry.read_text())
@@ -142,7 +145,7 @@ async function scenario(nextSession,failed=false,closed=false) {
   let connectionRenders = 0;
   let errorRenders = 0;
   const owner = {authenticated:true};
-  const form = {reportValidity:()=>true, elements:{name:{value:'device'}, scope:{value:'materials:manage'}}};
+  const form = {dataset:{},reportValidity:()=>true, elements:{name:{value:'device'}, scope:{value:'materials:manage'}}};
   const context = {
     state:{session:owner,dialogEpoch:0}, t:x=>x, label:x=>x, escape:x=>x,
     field:()=>'', select:()=>'', button:()=>'', setupCommand:()=>'',
@@ -152,7 +155,7 @@ async function scenario(nextSession,failed=false,closed=false) {
       : {disabled:false},
     api:()=>new Promise((resolve,reject)=>{resolveToken=resolve;rejectToken=reject;}),
     renderConnection:async()=>{connectionRenders++;},
-    showError:()=>{errorRenders++;}
+    showError:()=>{errorRenders++;},isUncertainWrite:()=>false
   };
   vm.createContext(context);
   vm.runInContext(code,context);

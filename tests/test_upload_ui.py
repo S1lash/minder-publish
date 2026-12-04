@@ -26,7 +26,7 @@ async function scenario(name,fail=false){
  const current={id:'old-upload',phase:'review',controller:new AbortController(),cancelling:false};
  const session={authenticated:true};
  const state={session,upload:current,page:'materials'};
- const context={state,AbortController,encodeURIComponent,t:x=>x,
+ const context={state,AbortController,encodeURIComponent,t:x=>x,isUncertainWrite:()=>true,
   $:selector=>selector==='#dialog'?dialog:button,$$:()=>[],
   api:()=>new Promise((resolve,fail)=>{release=resolve;reject=fail;}),
   notify:()=>{},navigate:async()=>{navigated++;},loadMaterials:async()=>{navigated++;},
@@ -57,6 +57,9 @@ for(const value of [null,'https://evil.test/','//evil.test/','/\\evil.test/',
  '/oauth/consent?request='+ 'a'.repeat(42),'/upload/'+ 'a'.repeat(32)+'/extra',
  '/upload/'+ 'a'.repeat(32)+'?next=evil','javascript:alert(1)','/login','/'])assert.equal(safeReturnTo(value),null);
 for(const value of ['/upload/'+ 'a'.repeat(32),'/oauth/consent?request='+ 'a'.repeat(43)])assert.equal(safeReturnTo(value),value);
+assert.equal(safeReturnTo('/apps'), null);
+assert.equal(safeReturnTo('/apps', {applicationHosting: true}), '/apps');
+assert.equal(safeReturnTo('/p/apps'), '/p/apps');
 """
     )
     result = subprocess.run(["node", "-e", harness], capture_output=True, text=True)
@@ -77,16 +80,19 @@ const assert=require('node:assert/strict'),vm=require('node:vm');
  for(const status of ['committed','prepared','committing']){
   let closed=0,navigated=0,capacityInvalidations=0;const calls=[];
   const button={disabled:false,textContent:'',dataset:{action:'commit-upload'}};
+  const guidance={hidden:false};
   const current={id:'known-upload',phase:'review',controller:new AbortController(),cancelling:false};
   const state={session:{authenticated:true},upload:current};
-  const context={state,encodeURIComponent,t:x=>x,RequestError:class extends Error{},
+  const context={state,encodeURIComponent,t:x=>x,isUncertainWrite:()=>true,
    capacity:{invalidate(){capacityInvalidations++;}},
    $:selector=>selector==='#dialog'?{close(){closed++;}}:button,
+   $$:selector=>selector==='[data-pending-upload-guidance]'?[guidance]:[],
    api:async(path,options={})=>{calls.push([path,options.method||'GET']);if(options.method==='POST')throw new TypeError('Response lost');return {state:status};},
-   notify:()=>{},showError:()=>{},navigate:async()=>{navigated++;},renderUploadJob:async()=>{navigated++;}};
+   notify:()=>{},showError:()=>{},showFeedback:()=>{},navigate:async()=>{navigated++;},renderUploadJob:async()=>{navigated++;}};
   vm.createContext(context);vm.runInContext(CODE,context);await context.commitPrepared();
   assert.deepEqual(calls,[['/uploads/known-upload/commit','POST'],['/uploads/known-upload','GET']]);
   assert.equal(capacityInvalidations,status==='committed'?1:0);
+  assert.equal(guidance.hidden,status!=='prepared');
   if(status==='committed'){assert.equal(closed,1);assert.equal(navigated,1);assert.equal(state.upload,null);}
   else {assert.equal(closed,0);assert.equal(navigated,0);assert.equal(state.upload,current);assert.equal(current.phase,status==='prepared'?'review':'unknown');assert.equal(button.dataset.action,status==='prepared'?'commit-upload':'check-upload');}
  }

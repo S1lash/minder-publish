@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import html
+import logging
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,7 +14,7 @@ from urllib.parse import quote, urlencode, urlsplit
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import HTMLResponse, Response
+from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from minder_publish.errors import PublishError
@@ -62,6 +63,19 @@ def create_app(config: Config | None = None) -> FastAPI:
     distribution = Distribution(config.base_url, client_wheel=config.client_wheel)
     remote = None
     oauth = None
+    drafts = None
+    app_release = None
+    if config.app_hosting_mode == "enabled":
+        from .app_drafts import AppDrafts
+
+        drafts = AppDrafts(core.repository, auth=auth, core=core)
+        if config.app_runner_config is not None:
+            from .app_release import AppRelease
+
+            try:
+                app_release = AppRelease(config, drafts)
+            except (PublishError, OSError, ValueError):
+                logging.getLogger("minder_publish.lifecycle").error("Private app runner configuration unavailable")
     if config.remote_mcp_enabled:
         from minder_publish.client.api import PublishClient
         from minder_publish.mcp.host_files import HostFiles
@@ -114,6 +128,8 @@ def create_app(config: Config | None = None) -> FastAPI:
         ]
         if oauth:
             cleanup_tasks.append(("oauth", oauth.store.cleanup))
+        if app_release:
+            cleanup_tasks.append(("app_runner", app_release.reconcile))
 
         stop_housekeeping = asyncio.Event()
 
@@ -133,8 +149,6 @@ def create_app(config: Config | None = None) -> FastAPI:
                         await run_in_threadpool(operation)
                     except Exception:
                         # One failed task must not suppress credential or upload cleanup.
-                        import logging
-
                         logging.getLogger("minder_publish.lifecycle").error(
                             '{"log_schema_version":"1.0.0","event":"cleanup_failed","task":"%s"}',
                             name,
@@ -146,6 +160,16 @@ def create_app(config: Config | None = None) -> FastAPI:
             await run_in_threadpool(jobs.initialize)
             if oauth:
                 await run_in_threadpool(oauth.initialize)
+            app.state.app_drafts = None
+            if drafts is not None:
+                try:
+                    await run_in_threadpool(drafts.initialize)
+                except (PublishError, sqlite3.Error):
+                    logging.getLogger("minder_publish.lifecycle").error(
+                        '{"log_schema_version":"1.0.0","event":"app_drafts_unavailable"}'
+                    )
+                else:
+                    app.state.app_drafts = drafts
             async with contextlib.AsyncExitStack() as stack:
                 if remote:
                     await stack.enter_async_context(
@@ -170,6 +194,12 @@ def create_app(config: Config | None = None) -> FastAPI:
     app.state.oauth = oauth
     app.state.jobs, app.state.distribution = jobs, distribution
     app.add_middleware(Admission, config=config, auth=auth)
+    if app_release:
+        try:
+            app_release.configure_browser(app, auth)
+        except ValueError:
+            app_release = None
+            logging.getLogger("minder_publish.lifecycle").error("Private application browser origin unavailable")
 
     @app.exception_handler(PublishError)
     async def domain_error(request, error):
@@ -240,6 +270,8 @@ def create_app(config: Config | None = None) -> FastAPI:
                 username=auth.username(),
                 **auth.session_info(request.cookies[config.owner_cookie]),
             )
+            if app_release:
+                data["application_hosting"] = True
         return success(request, data)
 
     @app.get("/metrics")
@@ -377,6 +409,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                     for k in ("defaults", "limits", "ceilings", "operations")
                 },
                 "supported_kinds": ["file", "site"],
+                "applications": app_release is not None and app.state.app_drafts is not None,
                 "ui": {"languages": ["en", "ru", "es", "fr"]},
                 "remote_mcp": config.remote_mcp_enabled,
                 "browser_upload_jobs": True,
@@ -552,6 +585,53 @@ def create_app(config: Config | None = None) -> FastAPI:
     def require_live_owner(request, connection):
         if not auth.session(request.cookies.get(config.owner_cookie), connection=connection):
             raise PublishError("authentication_required", 401)
+
+    if app_release:
+        app_release.register(app, require_owner, require_live_owner)
+
+    if drafts is not None:
+        def require_drafts(request):
+            require_owner(request)
+            if app.state.app_drafts is None:
+                raise PublishError("app_catalog_unavailable", 503)
+            return app.state.app_drafts
+
+        @app.get("/api/v1/apps/capacity")
+        async def application_capacity(request: Request):
+            from .app_release import application_usage
+            from .app_runner_client import RunnerUnavailable
+
+            catalog = require_drafts(request)
+            applications = await run_in_threadpool(catalog.catalog_capacity)
+            capacity = None
+            if app_release is not None:
+                try:
+                    capacity = await run_in_threadpool(app_release.runner.capacity)
+                except RunnerUnavailable:
+                    pass
+            return success(request, application_usage(applications, capacity))
+
+        @app.get("/api/v1/apps/drafts")
+        async def app_catalog(request: Request):
+            catalog = require_drafts(request)
+            return success(request, await run_in_threadpool(catalog.catalog))
+
+        @app.post("/api/v1/apps/drafts")
+        async def plan_app(request: Request):
+            catalog = require_drafts(request)
+            intent = await json_body(request)
+            result, created = await run_in_threadpool(
+                catalog.plan, intent, lambda connection: require_live_owner(request, connection)
+            )
+            return success(request, result, status=201 if created else 200)
+
+        @app.delete("/api/v1/apps/drafts/{identifier}")
+        async def cancel_app(request: Request, identifier: str):
+            catalog = require_drafts(request)
+            result = await run_in_threadpool(
+                catalog.cancel, identifier, lambda connection: require_live_owner(request, connection)
+            )
+            return success(request, result)
 
     @app.get("/api/v1/publications/{identifier}/link")
     async def current_publication_link(identifier: str, request: Request):
@@ -811,18 +891,58 @@ def create_app(config: Config | None = None) -> FastAPI:
     )
     app.mount("/static", PackagedStaticFiles(directory=web), name="static")
 
+    def cabinet(markup: str):
+        return HTMLResponse(
+            markup,
+            headers={
+                "Content-Security-Policy": f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self' {config.base_url.split('://')[0]}://*.{config.content_domain}:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            },
+        )
+
+    library_markup = index_markup
+    if app_release:
+        usage_start = "<!-- owner-usage-start -->"
+        usage_end = "<!-- owner-usage-end -->"
+        before_usage, _, rest = index_markup.partition(usage_start)
+        _, _, after_usage = rest.partition(usage_end)
+        application_usage = (web / "applications-capacity.html").read_text(encoding="utf-8").strip()
+        library_markup = (
+            (before_usage + application_usage + after_usage).replace('data-surface="public"', 'data-surface="owner"', 1)
+            .replace('/static/capacity.css', '/static/applications-capacity.css', 1)
+            .replace('</head>', '<link rel="stylesheet" href="/static/applications.css"></head>', 1)
+            .replace("<!-- owner-application-view -->", (web / "applications.html").read_text(encoding="utf-8"), 1)
+        )
+
+        @app.get("/apps")
+        async def application_console(request: Request):
+            if request.state.revision_id:
+                return await app.state.content(request, "apps")
+            if request.state.legacy_host:
+                from .content import legacy_redirect
+
+                return legacy_redirect(config, "apps", request)
+            if not request.state.principal or not request.state.principal.owner:
+                return RedirectResponse("/login?return_to=%2Fapps", status_code=303)
+            require_owner(request)
+            if app.state.app_drafts is None:
+                raise PublishError("app_catalog_unavailable", 503)
+            return owner_library()
+
+    def owner_library():
+        response = cabinet(library_markup)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
     @app.get("/")
     async def index(request: Request):
         if request.state.revision_id:
             return await app.state.content(request, "")
         if request.state.legacy_host:
             raise PublishError("not_found", 404)
-        return HTMLResponse(
-            index_markup,
-            headers={
-                "Content-Security-Policy": f"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; frame-src 'self' {config.base_url.split('://')[0]}://*.{config.content_domain}:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-            },
-        )
+        if app_release and request.state.principal and request.state.principal.owner:
+            return owner_library()
+        return cabinet(index_markup)
 
     @app.get("/login")
     async def owner_login(request: Request):

@@ -238,7 +238,7 @@ async def test_open_throttle_precedes_lookup_for_unknown_closed_and_crawler_link
 
     monkeypatch.setattr(application.state.auth, "throttle", throttle)
     monkeypatch.setattr(application.state.core, "get_linked_publication", lookup)
-    for material, expected in ((public, 200), (private, 200), (expired, 410), ({"stable_url": "/p/unknown-material"}, 404)):
+    for material, expected in ((public, 200), (private, 404), (expired, 404), ({"stable_url": "/p/unknown-material"}, 404)):
         calls.clear()
         response = await client.get(material["stable_url"], follow_redirects=False)
         assert response.status_code == expected

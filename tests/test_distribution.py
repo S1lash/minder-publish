@@ -3,6 +3,7 @@
 import hashlib
 import io
 import json
+import os
 import runpy
 import subprocess
 import sys
@@ -16,8 +17,7 @@ from minder_publish.errors import PublishError
 from minder_publish.server.distribution import Distribution
 
 
-@pytest.fixture(scope="module")
-def client_wheel(tmp_path_factory):
+def build_client_wheel(tmp_path_factory, *options):
     root = Path(__file__).resolve().parents[1]
     output = tmp_path_factory.mktemp("client-wheel")
     subprocess.run(
@@ -26,11 +26,17 @@ def client_wheel(tmp_path_factory):
             str(root / "scripts/build-client-wheel.py"),
             "--wheel-dir",
             str(output),
+            *options,
         ],
         check=True,
         cwd=root,
     )
     return next(output.glob("*.whl"))
+
+
+@pytest.fixture(scope="module")
+def client_wheel(tmp_path_factory):
+    return build_client_wheel(tmp_path_factory)
 
 
 def test_skill_downloads_include_references_and_are_deterministic():
@@ -302,3 +308,23 @@ def test_nonclient_members_block_public_downloads(tmp_path, client_wheel, unexpe
     with pytest.raises(PublishError) as error:
         Distribution("https://publish.example", client_wheel=path)
     assert error.value.code == "invalid_client_release"
+
+
+def client_help(wheel):
+    result = subprocess.run(
+        [sys.executable, "-c", "from minder_publish.client.cli import main; main(['--help'])"],
+        env=dict(os.environ, PYTHONPATH=str(wheel)),
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=wheel.parent,
+    )
+    return result.stdout
+
+
+def test_cli_only_download_supports_optional_applications(client_wheel):
+    with zipfile.ZipFile(client_wheel) as archive:
+        assert "minder_publish/client/apps.py" in archive.namelist()
+        assert not any(member.startswith(("minder_publish/server/", "minder_publish/mcp/")) for member in archive.namelist())
+    assert "submit and update hosted applications" in client_help(client_wheel)
+    Distribution("https://publish.example", client_wheel=client_wheel)

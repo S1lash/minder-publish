@@ -37,8 +37,13 @@ a test fixture. Deployment commands and TLS ownership are in
   content runs only on a distinct revision origin, never the control origin.
 - One ASGI worker and a lifetime instance lock protect offline operations. Hold
   leases through complete transfers and await thumbnail workers before shutdown.
-- Device tokens read/manage materials only. Settings, account and token management
+- Device tokens read or manage ordinary materials according to their existing scope.
+  In the Applications profile a separate, owner-issued grant controls draft intake
+  and updates to a specific running app. Settings, account and token management
   require owner sessions. Browser mutations require exact Origin and session CSRF.
+- Application deletion retires links and grants in the control transaction.
+  A durable fence and reference-checked runner cleanup free runner resources.
+  Rehearse restoration with the latest signed app-removal ledger.
 - Passwords are access gates; stored files and backups remain plaintext. Read
   [security](docs/SECURITY.md) before changing serving, archives, auth or lifecycle.
 - Only local MCP registers filesystem tools. Remote tools use caller-scoped grants

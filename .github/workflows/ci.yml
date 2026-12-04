@@ -25,6 +25,9 @@ jobs:
           persist-credentials: false
       - run: docker build --platform linux/${{ matrix.arch }} -t minder-publish:ci .
       - run: python3 scripts/smoke-container.py --image minder-publish:ci
+      - run: python3 scripts/smoke-container.py --image minder-publish:ci --app-drafts
+      - name: Exercise the standalone runner contract
+        run: PYTHONPATH=deploy/applications/runtime python3 -B -m unittest discover -s deploy/applications/tests
       - name: Bootstrap a clean Compose volume and verify HTTPS
         run: |
           cp .env.example .env

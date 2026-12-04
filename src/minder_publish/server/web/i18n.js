@@ -1,9 +1,9 @@
 /* One UI message catalog, shared with server-rendered system pages. */
 let catalog = {};
-export async function loadMessages() {
-  const response = await fetch('/static/messages.json', { credentials: 'same-origin' });
+export async function loadMessages(path = '/static/messages.json') {
+  const response = await fetch(path, { credentials: 'same-origin' });
   if (!response.ok) throw new Error('Could not load interface messages.');
-  catalog = await response.json();
+  Object.assign(catalog, await response.json());
 }
 export function t(key, values = {}) {
   const language = document.documentElement.lang || 'en';
@@ -17,4 +17,4 @@ export function translateStatic(root = document) {
   }
 }
 // The progressively enhanced picker is a classic script, loaded independently.
-window.PublishTranslate = t;
+if (typeof window !== 'undefined') window.PublishTranslate = t;

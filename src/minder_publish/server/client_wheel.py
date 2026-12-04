@@ -20,6 +20,7 @@ REQUIRED_CLIENT_FILES = SHARED_CLIENT_MODULES | frozenset(
     {
         CLIENT_PREFIX + "__init__.py",
         CLIENT_PREFIX + "api.py",
+        CLIENT_PREFIX + "apps.py",
         CLIENT_PREFIX + "cli.py",
         CLIENT_PREFIX + "config.py",
         CLIENT_PREFIX + "errors.py",
@@ -34,15 +35,11 @@ REQUIRED_SKILL_FILES = frozenset(
 )
 MAX_WHEEL_BYTES = 32 * 1024 * 1024
 MAX_METADATA_BYTES = 64 * 1024
-MODULE = re.compile(r"[a-z_][a-z0-9_]*\.py")
 SKILL_REFERENCE = re.compile(r"references/[a-z][a-z0-9-]*\.md")
 
 
 def is_client_module(name: str) -> bool:
-    return name in SHARED_CLIENT_MODULES or (
-        name.startswith(CLIENT_PREFIX)
-        and MODULE.fullmatch(name.removeprefix(CLIENT_PREFIX)) is not None
-    )
+    return name in REQUIRED_CLIENT_FILES
 
 
 def validate_client_wheel(archive: ZipFile, version: str) -> None:
@@ -67,7 +64,6 @@ def validate_client_wheel(archive: ZipFile, version: str) -> None:
             or not (
                 name in required
                 or name == metadata + "top_level.txt"
-                or is_client_module(name)
                 or (
                     name.startswith(skill)
                     and SKILL_REFERENCE.fullmatch(name.removeprefix(skill))

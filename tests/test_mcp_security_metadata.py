@@ -1,5 +1,7 @@
 """Wire-visible OAuth scopes, linking challenges and legacy option semantics."""
 
+import json
+
 import httpx
 import pytest
 
@@ -171,6 +173,23 @@ async def test_explicit_access_choice_is_preserved_when_a_password_is_provided()
         {"content": "reviewed", "password": "a password", "access": "private"},
     )
     assert captured[0]["access"] == "private"
+
+
+async def test_local_update_reports_conflicting_expiry_as_structured_error():
+    def unused():
+        pytest.fail("invalid metadata must be rejected before connecting")
+
+    server = create_mcp(local=True, client_factory=unused)
+    with pytest.raises(ToolError) as reported:
+        await server.call_tool("update_file", {
+            "id": "material-id", "path": "test.txt", "kind": "file",
+            "ttl": "7d", "expiry": {"mode": "never"},
+        })
+    assert json.loads(str(reported.value)) == {
+        "code": "conflicting_expiry",
+        "detail": "Provide either ttl or expiry, not both.",
+        "status": 0,
+    }
 
 
 async def test_remote_protocol_challenges_recommend_publishing_scope():

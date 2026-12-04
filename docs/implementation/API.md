@@ -3,8 +3,10 @@
 Versioned application endpoints below use prefix `/api/v1` unless explicitly noted.
 A success returns `{ "data": ..., "meta": { "request_id": "..." } }`.
 Errors use `application/problem+json`: status, code, object, field, actual, limit,
-action and params (plus a safe English detail). Ordinary metadata responses never
-return secret/hash fields; explicit credential-delivery actions are documented below.
+action, params and request ID (plus a safe English detail). Browser feedback
+uses recognized fields to choose localized copy and a contextual action.
+Ordinary metadata responses never return secret/hash fields. Explicit
+credential-delivery actions are documented below.
 A stable publication URL is returned by the server; clients do not reconstruct it.
 
 ## Identity and control
@@ -87,6 +89,16 @@ by the owner still opens the current revision, through the same gate, without
 redirecting to the new name. Disabled names return 404 and remain reserved to
 their original material. The `/p/` prefix defines a routing namespace; isolated
 revision hosts enforce the origin boundary independently.
+In an ordinary guest browser, owner-only, missing, retired and unavailable
+share addresses use the same branded 404 page. The control origin offers
+Sign in to signed-out visitors and returns them to the requested share
+address after login. A signed-in owner gets a link back to the cabinet.
+An isolated origin links to the control homepage, which checks the session
+there. The page carries no publication metadata and uses no-store and
+noindex. Password mode keeps its unlock form
+while the address can accept a guest, and throttled attempts retain 429 and
+retry timing. The recognized crawler representation is governed by the card
+settings described below.
 The separate version-copy action uses `<base-url>/p/{id}~{sequence}`. This pinned
 link requires explicit owner sharing of that revision for guest access, including
 the current revision. It follows the material's current access policy and file
@@ -96,7 +108,7 @@ A direct revision-host document navigation without a valid reader grant returns
 to its pinned control gate, retaining its path/query and guest realm. Resource fetches, Range and conditional requests do not acquire
 this navigation fallback or bypass access checks.
 
-With previews enabled for the requested address, guest document GETs expose server-rendered Open Graph and Twitter Card HTML at
+With previews enabled for the requested address, eligible guest document GETs expose server-rendered Open Graph and Twitter Card HTML at
 the stable entry before automatically continuing to the isolated document through
 an HTML refresh. A visible continuation link works when automatic navigation is
 disabled. Explicit resource/Range/conditional requests retain HTTP redirect
@@ -161,6 +173,166 @@ Publication continuation supports the trusted control-origin preview frame;
 OAuth continuation cannot be framed. The subsequent nonce handoff or OAuth code
 exchange retains its independent authorization and one-use checks. Ticket lifetime
 and admission use the existing handoff operation budget.
+
+## Owner application drafts
+
+The server registers these control-origin routes when the operator sets
+`PUBLISH_APP_HOSTING=enabled`. They require the owner session. Mutations require
+the existing Origin and CSRF checks, and verify that the owner session is still
+active in the database transaction. Material tokens have no access.
+
+- `GET /api/v1/apps/drafts` lists active drafts and reports the catalog limit.
+  The catalog does not attest executor readiness.
+- `POST /api/v1/apps/drafts` requires `name` and a 32-character lowercase
+  hexadecimal `request_id`. Optional integers `cpu_millis`, `memory_mib` and
+  `storage_mib` use the application profile in `defaults.json`. A zero storage
+  reservation requests an ephemeral app. A positive reservation must fit the
+  supported backing volume profile. A new request
+  returns `201`, retrying the same normalized request returns `200`, and reusing
+  a key for a different request returns `409`.
+- `DELETE /api/v1/apps/drafts/{id}` cancels an active draft and frees its catalog
+  slot. Expiry also releases the slot. Retained results can be replayed for a
+  bounded interval after expiry, set by `draft_replay_seconds` in `defaults.json`.
+
+A draft reserves a catalog entry. It has a persistent identifier, name, profile,
+state and timestamps. It can reserve a short name before image intake. Draft
+and name data are part of the control database backup.
+
+## Application execution
+
+The Applications runner accepts the exact archive digest over its mutually
+authenticated channel. The owner cabinet checks the current session, Origin
+and CSRF. Scoped CLI routes use an active named device credential and explicit
+app authority.
+
+- `GET /api/v1/apps/capacity` is owner-session only. It returns
+  `runner_available` and `capacity` with `applications`, `slots`,
+  `cpu_millis`, `memory_mib` and `storage_mib` pairs of `used` and `limit`.
+  Applications counts catalog entries and unexpired drafts. The executor
+  reports running and transitional compute reservations and persistent
+  app data allocations, including on stopped applications. If it cannot
+  report a snapshot, runner pairs carry null values and the catalog count
+  remains available.
+- `GET /api/v1/apps` is owner-session only and reports promoted applications with the current version,
+  allocated resources, candidate, access policy, short URL, and owner opening URL.
+  The result includes the accepted resource profile ranges, archive limit,
+  active CLI devices, update delegation and the last launch failure.
+  `usage` uses the capacity response shape above. It is collected alongside
+  the runner's exact running tickets. A running item with
+  `runtime_unverified: true` lacks matching runner confirmation for this
+  response. Start and stop reservations can occupy slots before a confirmed
+  running item appears or after it leaves the list.
+  Each item includes `openings` with cumulative `owner` and `guests` counts and
+  a UTC `started_at` for the current collection interval. The owner catalog's
+  `name` is the display title and matches `title`.
+- `GET /api/v1/apps/{id}/metadata` returns `title`, `description` and
+  `metadata_version`. The owner catalog includes the same fields. Promoted
+  apps without edits use the submitted name, the empty description and version
+  zero. `PATCH` takes both strings and their integer `expected_version`; the
+  effective material title and summary limits apply. A conflicting version
+  returns `409 app_metadata_changed`. Repeating the saved values returns their
+  current version. This owner-session route edits display metadata; draft
+  request identity, control-plane version, launch state, links and releases
+  are independent. Mutations require exact Origin and session CSRF.
+- `GET /api/v1/apps/{id}/statistics?days=7|30|90` is owner-session only. It
+  accepts promoted apps, including stopped apps, and defaults to 30 days. The
+  response uses the same aggregate fields as publication statistics, with
+  `legacy_total:0`. Both audiences return `opens:null` for days outside collection,
+  outside daily retention, or with incomplete daily data. Counts from the
+  totals-only app profile are included in `total`.
+- `PATCH /api/v1/apps/{id}/statistics` accepts sparse boolean `guest_counts`
+  and `owner_counts`. It keeps omitted settings and all collected data and
+  returns the 30-day statistics snapshot. New apps take the instance defaults
+  at promotion. Existing apps from the totals-only profile keep both audiences enabled.
+- `DELETE /api/v1/apps/{id}/statistics` requires recent owner authentication
+  and returns `{cleared:true}`. It clears both audiences and starts a new
+  collection interval while keeping the counting settings. Both statistics
+  mutations require the owner session, exact Origin and session CSRF. See
+  [application openings](../STATISTICS.md#application-openings).
+- `PATCH /api/v1/apps/{id}/link` reserves a short name and changes its access
+  policy. Use the current `expected_version` for changes to an existing rule.
+  Access can be private, password, or link. External access requires an expiry.
+- `GET` and `PATCH /api/v1/apps/{id}/address` and `PATCH` and
+  `DELETE /api/v1/apps/{id}/address/{name}` use the payloads and name rules in
+  [Publication link management](#publication-link-management). Use these routes
+  to rename an existing address, control previews or disable a retained name.
+  Apps and materials share the namespace, including disabled addresses. The
+  address routes require the owner session. Mutations require exact Origin and CSRF.
+- `PUT /api/v1/apps/{id}/images/{digest}` accepts a fixed-length
+  `application/octet-stream` archive and `X-Publish-Request-Id`. Pass the
+  current `X-Publish-Expected-Version` for an existing app. The archive's
+  SHA-256 is the request digest and is distinct from the imported OCI image ID.
+  The response contains the staged revision receipt and current app state.
+- `POST /api/v1/apps/{id}/start` approves an exact `revision_id`, `digest`
+  and `expected_version`. A generation-bound release becomes available after
+  runner readiness and a successful probe through the private HTTP relay.
+  Optionally pass an epoch `allow_updates_until` to delegate subsequent
+  releases to the device that submitted this exact candidate. The owner
+  can restart the last applied image on its existing volume from a stopped
+  state. The owner decides whether its code can use the volume's current data.
+- `POST /api/v1/apps/{id}/stop` closes routing and sends a fenced stop. The
+  persistent volume and application record retain their allocation.
+- `DELETE /api/v1/apps/{id}` requires the owner, CSRF and the current app
+  version in `X-Publish-Expected-Version`, with an empty body. The transaction
+  closes all addresses and releases application metadata and update authority.
+  The runner stops execution and removes persistent data and builds whose
+  archives no other application uses. An exact completion receipt releases
+  the catalog slot. The API returns `{id,status:"deleted"}` with HTTP 200 or
+  `{id,status:"deleting"}` with HTTP 202 while cleanup is pending. A repeated
+  owner request checks the committed operation. The owner catalog
+  `GET /api/v1/apps` lists pending removals in `deletions` as `{id,title}`.
+- `PUT /api/v1/apps/intake/{device_id}` with an empty JSON object allows this
+  device to create and stage initial drafts for one hour. DELETE closes
+  intake. Existing app-specific update permissions have their own deadline.
+- `POST /api/v1/apps/{id}/delegation/revoke` withdraws the app's update grant
+  and fences a delegated launch that has not become current.
+
+Runtime quota rejection returns `507 app_runtime_capacity`. A confirmed quota
+can include `field` (`slots`, `cpu_millis`, `memory_mib` or `storage_mib`),
+the attempted total `actual` and the `limit` in that quota's unit.
+Local storage headroom may report a field without numeric values. A compatible
+runner can report the capacity rejection without identifying the resource.
+Runner catalog fullness returns `507 app_catalog_capacity`. The controller
+returns `409 app_catalog_full` when its own application and draft catalog is full. These responses do not
+imply that the runner is offline. A start failure retains the candidate for
+review and version-checked retry once cleanup is confirmed. Health check
+failure, fenced conflicts, build rejection, upload pressure and unavailable
+runner transport have separate problem codes. The cabinet reads an updated
+catalog before retrying an operation with an uncertain outcome.
+
+The CLI uses `/api/v1/apps/cli`. Capabilities reports the archive ceiling,
+target platform and cabinet URL. Draft creation binds the draft and operation
+ID to its device. Image upload requires either that draft's active intake or
+the app's active update grant. Status accepts an ID or a short name with
+`?by=name`. The CLI cannot start an app for the first time or restart a stopped
+app. A delegated update requests the exact staged revision and optimistic
+version while the previous release is running. The grant cannot change the
+app's resource profile, link or viewer rules. Device revocation, grant expiry
+and owner Stop are rechecked at the applicable transaction boundaries.
+MCP's publication tools operate on files and static sites. Application delivery
+and delegated updates use the CLI's `app` commands. On an ambiguous CLI write,
+inspect application status and keep the original request ID and base version
+when replaying the same operation. A confirmed stale version requires reviewing
+the current and pending releases before choosing a new update.
+
+Each app address lives at `/p/{name}` on the control origin and applies the app's
+access policy before issuing a one-use POST handoff. A trusted landing document
+on the app origin opens the runner at `/` without another action in browsers
+with JavaScript. The first runner request is same-origin, including any local
+redirect chain. Password forms and viewer grants opened through an address
+are bound to that name. Disabling the address
+revokes those grants for future requests. Enabled preview cards use generic
+Publish metadata without contacting the app, and disabled previews return 204
+to recognized crawlers. The isolated origin can use either the explicit
+control wildcard (`a-<id>.<control-host>`) or a separately configured app
+domain. The host-only app cookie binds to the app and current policy version.
+Pause and expiry revoke both guest and owner viewing. Owner viewing also
+requires a valid owner session. An update preserves the app identity, short
+address and data volume. A rename changes the primary short address while preserving
+identity, origin, access policy and persistent data. The gateway forwards bounded GET and POST, derives HEAD
+from GET, and requires the exact app Origin for POST. Upstream cookies,
+cross-site redirects, service workers and multiplexed streams are outside this
+profile.
 
 ## Materials
 
@@ -331,7 +503,12 @@ The shared client's `commit_upload` makes one commit attempt. A structured 4xx r
 is preserved and followed by best-effort abort. Transport failure, 5xx, unstructured
 error or an invalid commit response becomes `unknown_outcome` with `actual.upload_id`
 and a status-inspection action; it neither deletes the upload nor republishes/retries.
-Both local publication and optional host-file transfer use this boundary. The browser
+For other persistent mutations, the client preserves the machine error
+and supplies operation-specific status inspection when the response is lost.
+It issues no second write. If a browser upload request has no confirmed job
+ID, wait for the unconfirmed request to expire before creating another.
+
+Both local publication and optional host-file transfer use the commit boundary. The browser
 checks status once after an unknown commit result, confirms `committed`, or permits an
 explicit publish of the same ID when still `prepared`; other outcomes require status
 reconciliation without creating another material.
@@ -445,8 +622,9 @@ tests do not establish that any particular cloud account is connected.
 The public SDK `call_tool` boundary is specialized to replace argument-validation
 errors with `invalid_tool_arguments` without rejected input values. Advertised schemas
 remain available; signed file URLs/password-like rejected values are not echoed in
-model-visible validation errors or SDK error logs. Deliberate domain errors retain
-their safe structured details.
+model-visible validation errors or SDK error logs. Deliberate domain and
+validation failures retain their JSON error object in the tool result text.
+OAuth challenges retain the existing linking metadata.
 
 ## Browser file-upload requests
 

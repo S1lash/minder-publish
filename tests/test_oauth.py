@@ -623,10 +623,27 @@ async def test_old_consent_requires_reauth_and_wrong_password_is_retryable(
     assert (
         'name="password"' in response.text and 'value="incorrect"' not in response.text
     )
+    field = response.text.index('id="oauth-owner-password"')
+    assert response.text.index('id="oauth-password-error"') > field
+    assert 'aria-describedby="oauth-password-error" aria-invalid="true" autofocus' in response.text
+    assert "Incorrect owner password. Try again." in response.text
     response = await browser.post(
         "/oauth/consent", data={**form, "password": PASSWORD}, headers={"Origin": BASE}
     )
     assert response.status_code == 303
+
+
+async def test_unavailable_consent_keeps_browser_feedback_and_protocol_errors_separate(oauth, browser):
+    request_id = "A" * 43
+    route = f"/oauth/consent?request={request_id}"
+    machine = await browser.get(route, headers={"Accept": "application/json"})
+    human = await browser.get(route, headers={"Accept": "text/html"})
+    assert machine.status_code == human.status_code == 400
+    assert machine.json() == {"error": "invalid_grant"}
+    assert human.headers["content-type"].startswith("text/html")
+    assert human.headers["Cache-Control"] == "no-store"
+    assert "Start again from the application." in human.text
+    assert request_id not in human.text
 
 
 async def test_deny_needs_active_owner_csrf_but_does_not_require_fresh_password(

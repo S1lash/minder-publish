@@ -15,7 +15,6 @@ from typing import Callable
 
 import httpx
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel, ConfigDict
@@ -25,7 +24,7 @@ from minder_publish.client import config
 from minder_publish.client.api import PublishClient, duration_seconds, expiry
 from minder_publish.client.errors import ClientError
 
-from .validation import PublishMCPServer
+from .validation import DomainToolError, PublishMCPServer
 
 MAX_INLINE_BYTES = json.loads(
     files("minder_publish").joinpath("defaults.json").read_text(encoding="utf-8")
@@ -181,7 +180,7 @@ def create_mcp(
                 content=[TextContent(type="text", text=description)],
                 meta={"mcp/www_authenticate": [challenge]},
             )
-        raise ToolError(json.dumps(error.as_dict(), ensure_ascii=False)) from None
+        raise DomainToolError(error) from None
 
     def call(method, *args, **kwargs):
         try:
@@ -275,7 +274,7 @@ def create_mcp(
                 path = _inline_path(temporary, content, filename)
                 return call("publish", path, kind="file", metadata=metadata)
         except ClientError as error:
-            raise ToolError(json.dumps(error.as_dict(), ensure_ascii=False)) from None
+            return failure(error, "materials:manage")
 
     @server.tool(meta=auth_meta("materials:read"))
     def get_upload(id: str) -> dict:
@@ -389,9 +388,7 @@ def create_mcp(
                     allow_sensitive=allow_sensitive,
                 )
             except ClientError as error:
-                raise ToolError(
-                    json.dumps(error.as_dict(), ensure_ascii=False)
-                ) from None
+                return failure(error, "materials:manage")
 
         @server.tool()
         def update_file(
@@ -406,25 +403,28 @@ def create_mcp(
             change_summary: str | None = None,
         ) -> dict:
             """LOCAL ONLY: replace from a local file/site while preserving omitted access, expiry and retention."""
-            current = call("get", id) if entry is None else None
-            changes = _metadata(ttl=ttl, expiry_choice=expiry, change_summary=change_summary)
-            revision = (
-                {"expected_revision": expected_revision}
-                if expected_revision is not None
-                else {}
-            )
-            return call(
-                "publish",
-                path,
-                kind=kind,
-                entry_path=entry
-                if entry is not None
-                else current.get("entry_path", "index.html"),
-                publication_id=id,
-                metadata=changes,
-                dry_run=dry_run,
-                **revision,
-            )
+            try:
+                changes = _metadata(ttl=ttl, expiry_choice=expiry, change_summary=change_summary)
+                current = call("get", id) if entry is None else None
+                revision = (
+                    {"expected_revision": expected_revision}
+                    if expected_revision is not None
+                    else {}
+                )
+                return call(
+                    "publish",
+                    path,
+                    kind=kind,
+                    entry_path=entry
+                    if entry is not None
+                    else current.get("entry_path", "index.html"),
+                    publication_id=id,
+                    metadata=changes,
+                    dry_run=dry_run,
+                    **revision,
+                )
+            except ClientError as error:
+                return failure(error, "materials:manage")
 
     @server.tool(meta=auth_meta("materials:read"))
     def list_artifacts(
@@ -481,7 +481,7 @@ def create_mcp(
                     **revision,
                 )
         except ClientError as error:
-            raise ToolError(json.dumps(error.as_dict(), ensure_ascii=False)) from None
+            return failure(error, "materials:manage")
 
     @server.tool(meta=auth_meta("materials:manage"))
     def set_meta(
@@ -534,7 +534,7 @@ def create_mcp(
                 )
             return call("patch", id, changes)
         except ClientError as error:
-            raise ToolError(json.dumps(error.as_dict(), ensure_ascii=False)) from None
+            return failure(error, "materials:manage")
 
     @server.tool(meta=auth_meta("materials:manage"))
     def extend_artifact(id: str, duration: str) -> dict:
@@ -542,7 +542,7 @@ def create_mcp(
         try:
             return call("extend", id, duration_seconds(duration))
         except ClientError as error:
-            raise ToolError(json.dumps(error.as_dict(), ensure_ascii=False)) from None
+            return failure(error, "materials:manage")
 
     @server.tool(meta=auth_meta("materials:manage"))
     def delete_artifact(id: str) -> dict:

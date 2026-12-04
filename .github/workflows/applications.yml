@@ -1,0 +1,98 @@
+name: Applications fresh install
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/applications.yml
+      - .env.example
+      - Dockerfile
+      - compose.yaml
+      - deploy/**
+      - requirements*.lock
+      - skill/**
+      - src/**
+      - tests/applications_host_smoke.sh
+      - tests/fixtures/application_host_counter.c
+permissions:
+  contents: read
+jobs:
+  fresh-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reclaim unused toolchains on the disposable hosted machine
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          df -h /var/lib
+          read -r total_bytes available_bytes < <(df -B1 --output=size,avail /var/lib | tail -n 1)
+          reserve_bytes=$((total_bytes / 4))
+          if (( reserve_bytes < 12 * 1024 ** 3 )); then reserve_bytes=$((12 * 1024 ** 3)); fi
+          if (( available_bytes >= reserve_bytes + 16 * 1024 ** 3 )); then exit 0; fi
+          for toolchain in /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift; do
+            if test -d "$toolchain"; then
+              sudo du -sh "$toolchain"
+              sudo rm -rf -- "$toolchain"
+            fi
+          done
+          df -h /var/lib
+      - name: Verify the installed runner path on the disposable host
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test -d /opt && test ! -L /opt
+          sudo chown root:root /opt
+          sudo chmod go-w /opt
+      - name: Install the qualified runtime on the disposable host
+        run: |
+          read -r engine_version containerd_version gvisor_archive < <(
+            python3 - <<'PY'
+          import json
+          import runpy
+          from pathlib import Path
+          installer = runpy.run_path("deploy/applications/runner_admin.py")
+          lock = json.loads(Path("deploy/applications/gvisor.json").read_text())
+          print(installer["ENGINE_VERSION"], installer["CONTAINERD_VERSION"], lock["deb_url"])
+          PY
+          )
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl --fail --silent --show-error --location https://download.docker.com/linux/ubuntu/gpg \
+            -o "$RUNNER_TEMP/docker.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/docker.asc" | cut -d: -f10 | grep -Fxq '9DC858229FC7DD38854AE2D88D81803C0EBFCD88'
+          sudo install -m 0644 "$RUNNER_TEMP/docker.asc" /etc/apt/keyrings/docker.asc
+          if test -f /etc/apt/sources.list.d/docker.sources; then
+            sudo mv /etc/apt/sources.list.d/docker.sources "$RUNNER_TEMP/docker.sources.original"
+          fi
+          printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable' \
+            | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+          sudo apt-get update
+          for package in docker.io docker-compose-v2 moby-engine moby-cli moby-containerd moby-runc containerd runc; do
+            if dpkg -s "$package" 2>/dev/null | grep -Fxq 'Status: install ok installed'; then
+              sudo apt-get remove -y "$package"
+            fi
+          done
+          sudo apt-get install -y --allow-downgrades \
+            "docker-ce=5:$engine_version-1~ubuntu.24.04~noble" \
+            "docker-ce-cli=5:$engine_version-1~ubuntu.24.04~noble" \
+            "containerd.io=$containerd_version-4~ubuntu.24.04~noble" \
+            docker-buildx-plugin docker-compose-plugin build-essential e2fsprogs openssl iproute2 jq util-linux
+          sudo python3 - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("/etc/docker/daemon.json")
+          configuration = json.loads(path.read_text()) if path.is_file() else {}
+          configuration.pop("storage-driver", None)
+          configuration.setdefault("features", {})["containerd-snapshotter"] = True
+          path.write_text(json.dumps(configuration))
+          PY
+          sudo systemctl restart docker
+          curl --fail --silent --show-error --location "$gvisor_archive" -o "$RUNNER_TEMP/runsc.deb"
+          printf 'GVISOR_PACKAGE=%s/runsc.deb\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Exercise the clean Applications installation
+        run: bash tests/applications_host_smoke.sh "$GVISOR_PACKAGE"
+      - name: Print runner diagnostics on failure
+        if: failure()
+        run: |
+          sudo systemctl --no-pager status minder-publish-runner{,-docker,-containerd,-pools}.service || true
+          sudo journalctl --no-pager -u minder-publish-runner.service -u minder-publish-runner-docker.service --lines=80

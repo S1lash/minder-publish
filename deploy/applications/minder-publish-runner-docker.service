@@ -1,0 +1,12 @@
+[Unit]
+Description=Private Docker for Publish Systrap applications
+Requires=minder-publish-runner-containerd.service
+After=minder-publish-runner-containerd.service
+
+[Service]
+Type=notify
+Slice=minder-publish-apps.slice
+Delegate=yes
+ExecStart=/usr/bin/dockerd --config-file /etc/minder-publish-runner/docker.json
+# Keep OCI filesystem modes under the root-only engine pool.
+UMask=0022

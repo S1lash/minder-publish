@@ -1,4 +1,22 @@
 {
+  "app_hosting": {
+    "catalog_limit": 10,
+    "draft_history_limit": 256,
+    "revision_history_limit": 256,
+    "draft_ttl_seconds": 3600,
+    "draft_replay_seconds": 86400,
+    "minimum_volume_mib": 24,
+    "transport": {
+      "request_limit": 1048576,
+      "response_limit": 1048576,
+      "upload_limit": 268435456,
+      "upload_timeout_seconds": 240,
+      "timeout_seconds": 45
+    },
+    "minimum_resources": {"cpu_millis": 10, "memory_mib": 16, "storage_mib": 0},
+    "default_resources": {"cpu_millis": 250, "memory_mib": 256, "storage_mib": 0},
+    "maximum_resources": {"cpu_millis": 500, "memory_mib": 1024, "storage_mib": 1024}
+  },
   "defaults": {
     "publication_key_min_characters": 8,
     "publication_key_max_characters": 16,

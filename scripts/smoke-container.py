@@ -24,8 +24,12 @@ from urllib.parse import urlsplit
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--image", default="minder-publish:0.3.8")
+    parser.add_argument("--image", default="minder-publish:0.4.0")
+    parser.add_argument("--app-drafts", action="store_true", help="exercise the app catalog without a runner")
+    parser.add_argument("--rollback-image", help="reopen the same data using the preceding image")
     args = parser.parse_args()
+    if args.rollback_image and not args.app_drafts:
+        parser.error("--rollback-image requires --app-drafts")
     prefix = "minder-publish-smoke-" + secrets.token_hex(6)
     containers = []
     volumes = []
@@ -50,12 +54,15 @@ def main():
         port = listener.getsockname()[1]
     origin = f"http://publish.localhost:{port}"
     authority = urlsplit(origin).netloc
-    environment = [
+    base_environment = [
         "-e",
         "PUBLISH_BASE_URL=" + origin,
         "-e",
         "PUBLISH_STORAGE_BUDGET_BYTES=21474836480",
     ]
+    environment = base_environment.copy()
+    if args.app_drafts:
+        environment.extend(["-e", "PUBLISH_APP_HOSTING=enabled"])
     limits = [
         "--read-only",
         "--cap-drop",
@@ -129,7 +136,7 @@ def main():
         assert 200 <= status < 300, f"API {method} {path} returned {status}"
         return json.loads(content)["data"]
 
-    def start(data, label):
+    def start(data, label, *, rollback=False):
         name = prefix + "-" + label
         docker(
             "run",
@@ -137,12 +144,12 @@ def main():
             "--name",
             name,
             *limits,
-            *environment,
+            *(base_environment if rollback else environment),
             "-p",
             f"127.0.0.1:{port}:8080",
             "-v",
             data + ":/data",
-            args.image,
+            args.rollback_image if rollback else args.image,
             "serve",
             "--host",
             "0.0.0.0",
@@ -159,6 +166,11 @@ def main():
                 pass
             time.sleep(0.1)
         raise RuntimeError("The disposable server did not become ready")
+
+    def stop(name):
+        docker("stop", name)
+        docker("rm", name)
+        containers.remove(name)
 
     def publish(token, body, filename, kind="file", *, replace=None):
         intent = {
@@ -225,6 +237,23 @@ def main():
             {"username": "smoke", "password": password},
             extra={"Origin": origin},
         )
+        if args.app_drafts:
+            draft = api(
+                "POST", "/apps/drafts", {"request_id": secrets.token_hex(16), "name": "Smoke app"},
+                csrf=session["csrf_token"],
+            )
+            assert draft["state"] == "draft" and "stable_url" not in draft
+            assert api("GET", "/apps/drafts") == {
+                "items": [draft], "catalog_limit": 10, "runner_status": "unavailable",
+            }
+            capacity = api("GET", "/apps/capacity")
+            assert capacity["runner_available"] is False
+            assert capacity["capacity"]["applications"] == {"used": 1, "limit": 10}
+            for name in ("slots", "cpu_millis", "memory_mib", "storage_mib"):
+                assert capacity["capacity"][name] == {"used": None, "limit": None}
+            assert request("GET", "/api/v1/apps/capacity", include_cookies=False)[0] in (401, 403)
+            gates.append("owner_app_capacity_with_runner_unavailable")
+            gates.append("owner_app_draft_with_runner_unavailable")
         client = api("GET", "/distribution")["client"]
         assert client["available"]
         status, _, payload = request(
@@ -290,9 +319,16 @@ def main():
         api("POST", "/auth/logout", {}, csrf=session["csrf_token"])
         assert request("HEAD", path, host=host)[0] == 403
         gates.append("site_export_and_owner_logout_revocation")
-        docker("stop", server)
-        docker("rm", server)
-        containers.remove(server)
+        stop(server)
+        if args.rollback_image:
+            previous = start(data, "previous", rollback=True)
+            assert request("GET", "/healthz")[0] == 200
+            status, headers, _ = request("GET", "/api/v1/apps/drafts", token=token)
+            assert status == 303 and urlsplit(headers["location"]).path == "/p/api/v1/apps/drafts"
+            assert request("GET", urlsplit(headers["location"]).path)[0] == 404
+            assert api("GET", f"/publications/{material['id']}", token=token)["id"] == material["id"]
+            stop(previous)
+            gates.append("previous_image_reopens_same_catalog_and_material_data")
         docker(
             "run",
             "--rm",
@@ -330,6 +366,9 @@ def main():
             {"username": "smoke", "password": password},
             extra={"Origin": origin},
         )
+        if args.app_drafts:
+            assert api("GET", "/apps/drafts")["items"] == [draft]
+            gates.append("owner_app_draft_restored_from_same_backup")
         new_token = api(
             "POST",
             "/tokens",

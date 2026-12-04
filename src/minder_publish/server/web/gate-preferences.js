@@ -1,4 +1,6 @@
-/* Native preference forms work without this optional menu-dismissal enhancement. */
+/* Native forms work without these browser enhancements. */
+import {clearFieldFeedback} from './feedback.js';
+
 export function mountGatePreferences(root) {
   const menus = [...root.querySelectorAll('.preferences .preference')];
   const removeListeners = [];
@@ -69,4 +71,7 @@ export function mountGateTheme(root) {
 if (typeof document !== 'undefined') {
   mountGatePreferences(document);
   mountGateTheme(document);
+  const password = document.querySelector('#material-password');
+  const error = document.querySelector('#password-error');
+  if (password && error) password.addEventListener('input', () => clearFieldFeedback(password, error));
 }

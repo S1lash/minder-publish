@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -12,17 +13,31 @@ import sqlite3
 import tarfile
 import tempfile
 from contextlib import closing, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from minder_publish.errors import PublishError
 
-from . import publication_links
+from . import app_links, publication_links
+from .app_deployments import IDENTIFIER, IMAGE_DIGEST
+from .app_removal import dismiss_application, initialize_claims, initialize_removals
 from .core import Core, dumps, iso, now, parse
 from .password_vault import KEY_BYTES, KEY_FILENAME, PasswordVault
 from .storage import CHUNK_BYTES, fsync_directory, fsync_tree, normalize_path, safe_id
 
 MAX_LEDGER_BYTES = 64 * 1024 * 1024
+LEDGER_PURPOSE = b"minder-publish:app-address-ledger:v3\0"
+
+
+@dataclass(frozen=True)
+class RevocationLedger:
+    deletions: list
+    links: list
+    exported: str | None = None
+    app_names: list | None = None
+    signed_payload: dict | None = None
+    signature: str | None = None
+    app_removals: list | None = None
 
 
 class BoundedTarInfo(tarfile.TarInfo):
@@ -93,6 +108,27 @@ def _read_only(path, *, immutable=False):
         connection.close()
 
 
+def _verify_database_triggers(connection):
+    installed = dict(connection.execute(
+        "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+    ))
+    version = app_links.installed_version(connection)
+    expected = dict(app_links.name_guards(version)) if version is not None else {}
+    if installed != expected:
+        raise PublishError("unexpected_database_trigger", 400)
+
+
+def _ledger_signature(vault, payload):
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return hmac.digest(vault.key(), LEDGER_PURPOSE + encoded, "sha256").hex()
+
+
+def _has_table(connection, name):
+    return connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE name=? AND type='table'", (name,),
+    ).fetchone() is not None
+
+
 def export_tombstones(config, output):
     with _read_only(config.db_path) as connection:
         connection.execute("BEGIN")
@@ -116,15 +152,32 @@ def export_tombstones(config, output):
             ]
             if has_links else []
         )
-        payload = dumps(
-            {
-                "format": "minder-publish-tombstones",
-                "version": 2,
-                "exported_at": iso(now()),
-                "deletions": rows,
-                "links": links,
-            }
-        ).encode()
+        ledger = {
+            "format": "minder-publish-tombstones",
+            "version": 2,
+            "exported_at": iso(now()),
+            "deletions": rows,
+            "links": links,
+        }
+        version = app_links.installed_version(connection)
+        if version is not None:
+            ledger["version"] = 3
+            ledger["app_names"] = app_links.export_names(connection, version)
+            if _has_table(connection, "app_removal"):
+                ledger["version"] = 4
+                ledger["app_removals"] = [
+                    dict(row) | {"builds": [build[0] for build in connection.execute(
+                        "SELECT digest FROM app_removal_build WHERE app_id=? ORDER BY digest",
+                        (row["app_id"],),
+                    )]}
+                    for row in connection.execute(
+                        """SELECT app_id,request_id,deleted_at,controller,generation,token,
+                                  pending_title IS NOT NULL AS pending
+                           FROM app_removal ORDER BY app_id"""
+                    )
+                ]
+            ledger["signature"] = _ledger_signature(PasswordVault(config.data_dir), ledger)
+        payload = dumps(ledger).encode()
     if len(payload) > MAX_LEDGER_BYTES:
         raise PublishError("ledger_size_limit", 413, limit=MAX_LEDGER_BYTES)
     output = Path(output)
@@ -138,7 +191,7 @@ def export_tombstones(config, output):
 
 def _ledger(path):
     if path is None:
-        return [], [], None
+        return RevocationLedger([], [])
     path = Path(path)
     if path.stat().st_size > MAX_LEDGER_BYTES:
         raise PublishError("ledger_size_limit", 413)
@@ -147,7 +200,7 @@ def _ledger(path):
         if (
             payload["format"] != "minder-publish-tombstones"
             or type(payload["version"]) is not int
-            or payload["version"] not in (1, 2)
+            or payload["version"] not in (1, 2, 3, 4)
             or not isinstance(payload["deletions"], list)
         ):
             raise ValueError()
@@ -156,7 +209,7 @@ def _ledger(path):
             for item in payload["deletions"]
         ]
         if payload["version"] == 1:
-            return deletions, [], None
+            return RevocationLedger(deletions, [])
         exported = iso(parse(payload["exported_at"]))
         if not isinstance(payload["links"], list):
             raise ValueError()
@@ -171,9 +224,95 @@ def _ledger(path):
                 raise ValueError()
             seen.add(name)
             links.append((name, owner, created, retired))
-        return deletions, links, exported
+        if payload["version"] == 2:
+            return RevocationLedger(deletions, links, exported)
+        signature = payload.pop("signature")
+        if (not isinstance(signature, str) or len(signature) != 64
+                or any(character not in "0123456789abcdef" for character in signature)
+                or not isinstance(payload["app_names"], list)):
+            raise ValueError()
+        seen = set()
+        names = []
+        for item in payload["app_names"]:
+            name = safe_id(item["name"])
+            app_id = safe_id(item["app_id"])
+            created = iso(parse(item["created_at"]))
+            changed = iso(parse(item["changed_at"]))
+            retired = iso(parse(item["retired_at"])) if item["retired_at"] is not None else None
+            generation = item["address_version"]
+            if (name in seen or not created <= changed <= exported or (retired and retired != changed)
+                    or type(generation) is not int or not 1 <= generation < 2**63 - 1):
+                raise ValueError()
+            seen.add(name)
+            names.append((name, app_id, created, changed, retired, generation))
+        removals = _app_removal_entries(payload["app_removals"], exported) if payload["version"] == 4 else None
+        return RevocationLedger(deletions, links, exported, names, payload, signature, removals)
     except (ValueError, KeyError, TypeError, PublishError) as exc:
         raise PublishError("invalid_tombstone_ledger", 400) from exc
+
+
+def _app_removal_entries(entries, exported):
+    if not isinstance(entries, list):
+        raise ValueError()
+    seen_apps, seen_requests = set(), set()
+    for item in entries:
+        if not isinstance(item, dict) or set(item) != {
+            "app_id", "request_id", "deleted_at", "controller", "generation", "token", "pending", "builds",
+        }:
+            raise ValueError()
+        if any(not isinstance(item[field], str) or IDENTIFIER.fullmatch(item[field]) is None for field in (
+            "app_id", "request_id", "controller", "token",
+        )):
+            raise ValueError()
+        builds = item["builds"]
+        if (item["app_id"] in seen_apps or item["request_id"] in seen_requests
+                or not isinstance(item["deleted_at"], str) or iso(parse(item["deleted_at"])) != item["deleted_at"]
+                or item["deleted_at"] > exported or type(item["generation"]) is not int
+                or not 1 <= item["generation"] < 2**63 or type(item["pending"]) is not int
+                or item["pending"] not in (0, 1) or not isinstance(builds, list) or len(builds) > 256
+                or any(not isinstance(digest, str) or IMAGE_DIGEST.fullmatch(digest) is None for digest in builds)
+                or len(builds) != len(set(builds)) or builds and not item["pending"]):
+            raise ValueError()
+        seen_apps.add(item["app_id"])
+        seen_requests.add(item["request_id"])
+    return entries
+
+
+def _restore_app_removals(connection, entries):
+    if entries is None:
+        return
+    initialize_removals(connection)
+    has_catalog = _has_table(connection, "app_draft")
+    if has_catalog:
+        app_links.initialize_names(connection)
+        initialize_claims(connection)
+    for row in entries:
+        app_id = row["app_id"]
+        fields = tuple(row[key] for key in ("request_id", "deleted_at", "controller", "generation", "token"))
+        previous = connection.execute(
+            "SELECT request_id,deleted_at,controller,generation,token FROM app_removal WHERE app_id=?",
+            (app_id,),
+        ).fetchone()
+        if previous is not None and tuple(previous) != fields:
+            raise PublishError("restore_app_removal_conflict", 409)
+        draft = connection.execute(
+            "SELECT request_id,name FROM app_draft WHERE id=?", (app_id,),
+        ).fetchone() if has_catalog else None
+        if draft is not None and draft["request_id"] != row["request_id"]:
+            raise PublishError("restore_app_removal_conflict", 409)
+        if previous is None:
+            title = draft["name"] if draft is not None else "Application"
+            connection.execute(
+                """INSERT INTO app_removal VALUES (?,?,?,?,?,?,?)""",
+                (app_id, *fields, title if draft is not None or row["pending"] else None),
+            )
+        if draft is not None:
+            dismiss_application(connection, app_id, row["deleted_at"])
+        if row["pending"]:
+            connection.executemany(
+                "INSERT OR IGNORE INTO app_removal_build VALUES (?,?)",
+                [(app_id, digest) for digest in row["builds"]],
+            )
 
 
 def _restore_link_reservations(connection, links, exported):
@@ -209,6 +348,38 @@ def _restore_link_reservations(connection, links, exported):
             409,
             "The ledger revoked a primary link in this snapshot. Restore a newer backup.",
         )
+
+
+def _restore_app_name_reservations(connection, ledger):
+    app_links.initialize_names(connection)
+    for name, owner, created, changed, retired, generation in ledger.app_names:
+        current = connection.execute(
+            "SELECT app_id,is_primary,changed_at,address_version FROM app_link_name WHERE name=?", (name,),
+        ).fetchone()
+        if current is None:
+            if publication_links.occupied(connection, name):
+                raise PublishError("restore_app_link_conflict", 409)
+            timestamp = retired or ledger.exported
+            connection.execute(
+                """INSERT INTO app_link_name(name,app_id,is_primary,created_at,changed_at,retired_at,address_version)
+                   VALUES (?,?,0,?,?,?,?)""",
+                (name, owner, created, timestamp, timestamp, generation),
+            )
+        elif current["app_id"] != owner:
+            raise PublishError("restore_app_link_conflict", 409)
+        elif retired and generation >= current["address_version"] and changed > current["changed_at"]:
+            if current["is_primary"]:
+                raise PublishError(
+                    "restore_app_link_revoked", 409,
+                    "The ledger revoked a primary application link in this snapshot. Restore a newer backup.",
+                )
+            connection.execute(
+                "UPDATE app_link_name SET retired_at=?,changed_at=? WHERE name=?",
+                (retired, changed, name),
+            )
+            connection.execute(
+                "UPDATE app_link_name SET address_version=max(address_version,?) WHERE name=?", (generation, name),
+            )
 
 
 def _revision_files(root, config):
@@ -314,6 +485,7 @@ def backup(config, output):
         snapshot.chmod(0o600)
         password_key = None
         with _read_only(snapshot) as connection:
+            _verify_database_triggers(connection)
             revisions = [
                 r["id"]
                 for r in connection.execute("SELECT id FROM revision ORDER BY id")
@@ -401,7 +573,7 @@ def backup(config, output):
 
 
 def _restore(config, source, tombstones=None):
-    supplied, links, exported = _ledger(tombstones)
+    ledger = _ledger(tombstones)
     source = Path(source).expanduser().resolve()
     if not source.is_file():
         raise PublishError("backup_not_found", 404)
@@ -507,11 +679,19 @@ def _restore(config, source, tombstones=None):
                 raise PublishError("backup_integrity_failed", 400)
             # The archive carries a standalone SQLite snapshot with no WAL sidecars.
             with _read_only(database, immutable=True) as inspection:
-                if inspection.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='trigger'"
-                ).fetchone():
-                    raise PublishError("unexpected_database_trigger", 400)
+                _verify_database_triggers(inspection)
                 vault = PasswordVault(temporary)
+                if ledger.app_names is not None:
+                    if (not password_key.is_file() or not hmac.compare_digest(
+                        _ledger_signature(vault, ledger.signed_payload), ledger.signature,
+                    )):
+                        raise PublishError("restore_app_link_ledger_unbound", 409)
+                    if parse(ledger.exported) < parse(metadata.get("created_at")):
+                        raise PublishError("restore_app_link_ledger_stale", 409)
+                    if ledger.app_removals is None and _has_table(inspection, "app_removal"):
+                        raise PublishError("restore_app_removal_ledger_required", 409)
+                elif tombstones is not None and app_links.installed_version(inspection) == app_links.SCHEMA_VERSION:
+                    raise PublishError("restore_app_link_ledger_required", 409)
                 try:
                     for publication in vault.sealed_publications(inspection):
                         if metadata["version"] == 1 or not password_key.is_file():
@@ -525,17 +705,18 @@ def _restore(config, source, tombstones=None):
             )
             core = Core(restored_config).initialize()
             with core.repository.connect(immediate=True) as connection:
-                if connection.execute(
-                    "SELECT 1 FROM sqlite_master WHERE type='trigger'"
-                ).fetchone():
-                    raise PublishError("unexpected_database_trigger", 400)
+                _verify_database_triggers(connection)
                 if connection.execute("PRAGMA foreign_key_check").fetchone():
                     raise PublishError("backup_database_corrupt", 400)
                 if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise PublishError("backup_database_corrupt", 400)
-                for publication_id, timestamp in supplied:
+                connection.execute("DELETE FROM upload")
+                for publication_id, timestamp in ledger.deletions:
                     publication_links.record_deletion(connection, publication_id, timestamp)
-                _restore_link_reservations(connection, links, exported)
+                _restore_link_reservations(connection, ledger.links, ledger.exported)
+                _restore_app_removals(connection, ledger.app_removals)
+                if ledger.app_names is not None:
+                    _restore_app_name_reservations(connection, ledger)
                 deleted = {
                     r["publication_id"]
                     for r in connection.execute(
@@ -602,7 +783,6 @@ def _restore(config, source, tombstones=None):
                     connection.execute(
                         "DELETE FROM publication WHERE id=?", (publication_id,)
                     )
-                connection.execute("DELETE FROM upload")
                 connection.execute("DELETE FROM external_reservation")
                 connection.execute("DELETE FROM read_lease")
             from .auth import AuthStore
@@ -645,6 +825,7 @@ def _restore(config, source, tombstones=None):
         "secret_rotated": True,
         "credentials_revoked": True,
         "applied_tombstones": len(deleted),
+        "applied_app_name_ledger": ledger.app_names is not None,
         "later_deletions_require_latest_ledger": tombstones is None,
     }
 

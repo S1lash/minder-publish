@@ -1,4 +1,6 @@
 /* Provider-specific setup. Credentials are entered only in their private settings. */
+import {describeError, FeedbackError} from './feedback.js';
+
 const mounts = new WeakMap();
 const providers = [
   {id:'codex',name:'Codex',kind:'local'},
@@ -8,7 +10,7 @@ const providers = [
   {id:'other',name:'Other',kind:'other'},
 ];
 
-export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits,onCreateToken,onError,isCurrent}) {
+export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits,onCreateToken,onError,isCurrent,mountExtension}) {
   mounts.get(root)?.controller.abort();
   const mounted={controller:new AbortController()};mounts.set(root,mounted);
   const current=()=>mounts.get(root)===mounted&&root.isConnected&&isCurrent();
@@ -18,6 +20,24 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
     catch {return null;}
   };
   let distribution,connections,tokens,limits;
+  let extension;
+  const failures = new Map();
+  const sections = {
+    distribution: {message:'Could not load setup instructions.', read:async () => {
+      const value = await api('/distribution');
+      if (typeof value?.instance_url === 'string' && typeof value.mcp_url === 'string') return value;
+    }, save:value => { distribution = value; }},
+    connections: {message:'Could not load cloud connections.', read:async () => {
+      const value = await api('/connections');
+      if (typeof value?.enabled === 'boolean' && Array.isArray(value.connections)) return value;
+    }, save:value => { connections = value; }},
+    tokens: {message:'Could not load device tokens.', read:async () => {
+      const value = await api('/tokens');
+      if (Array.isArray(value) || Array.isArray(value?.items)) return value;
+    }, save:value => { tokens = value; }},
+    limits: {message:'Could not load upload limits.', read:async () => (await api('/capabilities'))?.limits,
+      save:value => { limits = value; }},
+  };
   let selected=providers.some(provider=>provider.id===root.dataset.publishProvider)?root.dataset.publishProvider:'codex';
   let copies={};
   let copySequence=0, copySource;
@@ -29,6 +49,12 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
   const asset=(name,key)=>link(distribution.assets?.[name]?.url,key);
   const step=(title,body)=>`<li class="connection-step"><div class="connection-step-body"><h3>${text(title)}</h3>${body}</div></li>`;
   const copyStatus=()=>'<p class="connection-copy-status" role="status" hidden></p><div class="connection-manual-copy" hidden></div>';
+  const loadNotice = key => {
+    const error = failures.get(key);
+    if (!error) return '';
+    const message = describeError(error,t,{fallback:sections[key].message});
+    return `<span class="connection-section-feedback"><span class="callout" data-feedback="error" role="alert">${escape(message)}</span><button type="button" data-connection-retry="${key}">${text('Retry')}</button></span>`;
+  };
 
   async function copy(value,trigger) {
     const attempt=++copySequence;
@@ -72,7 +98,7 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
       ['Expanded site', size(limits?.site_expanded_bytes)],
       ['Files per site', files],
     ];
-    return `<span class="connection-limits" data-upload-limits><button type="button" aria-expanded="false" aria-controls="connection-upload-limits">${text('Upload limits')}</button><span class="connection-limits-panel" id="connection-upload-limits" hidden>${rows.map(([key,value])=>`<span class="connection-limits-row"><span>${text(key)}</span><strong>${value}</strong></span>`).join('')}<button type="button" data-open-upload-limits>${text('Open upload settings')}</button></span></span>`;
+    return `<span class="connection-limits" data-upload-limits><button type="button" aria-expanded="false" aria-controls="connection-upload-limits">${text('Upload limits')}</button><span class="connection-limits-panel" id="connection-upload-limits" hidden>${failures.has('limits')?loadNotice('limits'):rows.map(([key,value])=>`<span class="connection-limits-row"><span>${text(key)}</span><strong>${value}</strong></span>`).join('')}<button type="button" data-open-upload-limits>${text('Open upload settings')}</button></span></span>`;
   }
 
   function bindUploadLimits() {
@@ -128,8 +154,8 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
       ? `<p>${text('In ChatGPT, go to Plugins → Skills → Create → Upload from your computer and select the ZIP.')}</p>`
       : `<p>${text('In Claude, go to Customize (or Plugins) → Skills → + → Create skill → Upload a skill. Select the ZIP and turn on the skill.')}</p><p class="connection-muted">${text('Enable code execution and file creation if the Skills section is unavailable.')}</p>`;
     const bearer=chatgpt?'':`<details class="connection-bearer"><summary>${text('Advanced: use a device token in Claude')}</summary><p>${text('For a device token, choose No sign in instead of OAuth. Add the Authorization request header in Claude’s connector settings.')}</p><p>${text('Header name')}: <code>Authorization</code></p><p>${text('Header value')}: <code>Bearer YOUR_DEVICE_TOKEN</code></p><p class="connection-muted">${text('Do not paste your actual token into a prompt, skill or this page.')}</p><button type="button" data-connection-create-token>${text('Create token')}</button></details>`;
-    return `<div class="connection-provider-head"><h2>${text('Use Publish from {app}',{app:provider.name})}</h2><p>${text('Connect your account on web or desktop. Availability on other devices depends on your account and app.')}</p></div>${connections.enabled?'':`<p class="connection-notice">${text('Remote connections are disabled on this instance. Ask the operator to enable them before connecting.')}</p>`}<ol class="connection-setup-steps">${
-      step('Connect Publish',setup+`<div class="connection-server-row">${code(distribution.mcp_url)}${button('mcp','Copy server address')}</div><p class="connection-muted">${text('Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving; you can revoke the connection below.')}</p>`)+
+    return `<div class="connection-provider-head"><h2>${text('Use Publish from {app}',{app:provider.name})}</h2><p>${text('Connect your account on web or desktop. Availability on other devices depends on your account and app.')}</p></div>${connections?.enabled===false?`<p class="connection-notice">${text('Remote connections are disabled on this instance. Ask the operator to enable them before connecting.')}</p>`:''}<ol class="connection-setup-steps">${
+      step('Connect Publish',setup+`<div class="connection-server-row">${code(distribution.mcp_url)}${button('mcp','Copy server address')}</div><p class="connection-muted">${text(extension ? 'Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving. You can revoke the connection under Cloud connections.' : 'Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving; you can revoke the connection below.')}</p>`)+
       step('Choose tool permissions',`<p>${text('Decide whether the host should ask before each tool use or allow this connection to act without repeated prompts. Automatic approval can let the assistant change or delete materials within its granted access.')}</p><p>${chatgpt?text('In ChatGPT, review the Publish app’s permission controls or an approval prompt and choose the available option that matches your preference. Options depend on the account, app and action.'):text('In Claude on web or desktop, open Customize → Connectors → Publish → Permissions and review the tool permissions. Choose the available setting for each tool that matches your preference. Always ask may not be available on every account. In Auto mode, Needs approval may run without asking; check the conversation mode too.')}</p><p class="connection-muted">${text('These host prompts are separate from the access you approved in Publish. A skill adds instructions; it does not grant access or change permissions.')}</p>`)+
       step('Install the publishing skill',`<div class="connection-step-actions">${asset('minder-publish-skill.zip','Download skill')}</div>${skill}<p class="connection-muted">${text('If your account cannot upload skills, continue with the connection alone.')}</p>`)+
       step('Check the connection',`<p>${text('Start a new chat and select the installed Publish plugin or enable its connector. Copy this request to check access without changing any materials.')}</p><div class="connection-step-actions">${button('cloud-check','Copy connection check','primary')}</div>`)+
@@ -145,11 +171,29 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
     }</ol>`;
   }
 
-  function management(open) {
-    const connected=Array.isArray(connections.connections)?connections.connections:[];
-    const rows=Array.isArray(tokens)?tokens:tokens.items||[];
+  function scopeLabel(scope) {
+    if(scope==='materials:manage')return text('Manage materials');
+    if(scope==='materials:read')return text('Read materials');
+    return escape(scope);
+  }
+
+  function managementContent() {
+    const connected=connections?.connections??[];
+    const rows=Array.isArray(tokens)?tokens:tokens?.items??[];
     const created=value=>value?` · ${escape(date(value))}`:'';
-    return `<details class="connection-management"${open?' open':''}><summary>${text('Manage connected apps and devices')}</summary><div class="connection-management-content"><h3>${text('Connected apps')}</h3>${connected.length?connected.map(item=>`<div class="connection-managed-row"><div><strong>${escape(item.name||item.client_name||'')}</strong><p>${escape(Array.isArray(item.scopes)?item.scopes.join(', '):'')}${created(item.created_at)}</p></div><button type="button" class="danger" data-action="revoke-connection" data-id="${escape(item.id)}">${text('Revoke')}</button></div>`).join(''):`<p class="connection-muted">${text('No connected apps')}</p>`}<h3>${text('Device tokens')}</h3><p class="connection-muted">${text('Use a separate named token for each computer or harness. Revoking one token does not disconnect the others.')}</p><div class="connection-step-actions"><button type="button" data-connection-create-token>${text('Create token')}</button></div>${rows.length?rows.map(item=>`<div class="connection-managed-row"><div><strong>${escape(item.name)}</strong><p>${text(item.scope==='materials:manage'?'Manage materials':'Read materials')}${created(item.created_at)}</p></div><button type="button" class="danger" data-action="revoke-token" data-id="${escape(item.id)}">${text('Revoke')}</button></div>`).join(''):`<p class="connection-muted">${text('No device tokens')}</p>`}</div></details>`;
+    const cloudRows=connected.map(item=>`<div class="connection-managed-row"><div><strong>${escape(item.name||item.client_name||'')}</strong><p>${Array.isArray(item.scopes)?(extension ? item.scopes.map(scopeLabel) : item.scopes.map(escape)).join(', '):''}${created(item.created_at)}</p></div><button type="button" class="danger" data-connection-control="cloud-${escape(item.id)}" data-action="revoke-connection" data-id="${escape(item.id)}" aria-label="${text('Revoke')}: ${escape(item.name||item.client_name||'')}">${text('Revoke')}</button></div>`).join('');
+    const tokenRows=rows.map(item=>{
+      const {status,action}=extension?.row(item)??{status:'',action:''};
+      const revoke=item.revoked_at?'':`<button type="button" class="danger" data-connection-control="token-${escape(item.id)}" data-action="revoke-token" data-id="${escape(item.id)}" aria-label="${text('Revoke')}: ${escape(item.name)}">${text('Revoke')}</button>`;
+      const revoked=item.revoked_at?` · ${text('Revoked')}`:'';
+      return `<div class="connection-managed-row"><div><strong>${escape(item.name)}</strong><p>${scopeLabel(item.scope)}${created(item.created_at)}${revoked}</p>${status}</div><div class="connection-managed-actions">${action}${revoke}</div></div>`;
+    }).join('');
+    const cloudTitle=extension?'Cloud connections':'Connected apps';
+    return `<h3 data-connection-section="connections" tabindex="-1">${text(cloudTitle)}</h3>${loadNotice('connections')||cloudRows||`<p class="connection-muted">${text('No connected apps')}</p>`}<h3 data-connection-section="tokens" tabindex="-1">${text('Device tokens')}</h3><p class="connection-muted">${text('Use a separate named token for each computer or harness. Revoking one token does not disconnect the others.')}</p>${extension?.description()??''}<div class="connection-step-actions"><button type="button" data-connection-control="create-token" data-connection-create-token>${text('Create token')}</button></div>${extension?.state()??''}${loadNotice('tokens')||tokenRows||`<p class="connection-muted">${text('No device tokens')}</p>`}`;
+  }
+
+  function expandedManagement() {
+    return `<h2 id="connection-management-title">${text('Manage connections')}</h2>${managementContent()}`;
   }
 
   function render() {
@@ -158,9 +202,12 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
     copySequence++;copySource=undefined;
     root.dataset.publishProvider=selected;copies={};
     const provider=providers.find(item=>item.id===selected);
-    const showTest=provider.kind==='local'?distribution.client?.available:provider.kind==='other'||connections.enabled;
+    const showTest=distribution&&(provider.kind==='local'?distribution.client?.available:provider.kind==='other'||connections?.enabled);
     const publishTest=showTest?`<div class="connection-example"><strong>${text('Test publishing')}</strong><p>${text('Publish a sample HTML page for one day and update it at the same address.')}</p>${button('example','Copy publish test')}</div>`:'';
-    root.innerHTML=`<section class="connection-page" data-page="connection"><header class="connection-intro"><h2>${text('Choose your assistant')}</h2><p>${text('Choose where you work. We’ll show what to copy, where to paste it and how to check the connection.')}</p></header><div class="connection-provider-picker" role="group" aria-label="${text('Choose your assistant')}">${providers.map(item=>`<button type="button" data-connection-provider="${item.id}" aria-pressed="${item.id===selected}"><strong>${escape(item.id==='other'?t('Other'):item.name)}</strong><span>${text(item.kind==='local'?'On your computer':item.kind==='cloud'?'Connected app':'Another app')}</span></button>`).join('')}</div><div class="connection-provider-panel">${provider.kind==='local'?local(provider):provider.kind==='cloud'?cloud(provider):other()}${publishTest}${copyStatus()}</div>${management(managementOpen)}</section>`;
+    const instructions=distribution
+      ? (provider.kind==='local'?local(provider):provider.kind==='cloud'?cloud(provider):other())
+      : loadNotice('distribution');
+    root.innerHTML=`<section class="connection-page" data-page="connection">${extension?`<section class="connection-management connection-management-expanded" aria-labelledby="connection-management-title">${expandedManagement()}</section>`:''}<header class="connection-intro"><h2>${text('Choose your assistant')}</h2><p>${text('Choose where you work. We’ll show what to copy, where to paste it and how to check the connection.')}</p></header><div class="connection-provider-picker" role="group" aria-label="${text('Choose your assistant')}">${providers.map(item=>`<button type="button" data-connection-provider="${item.id}" aria-pressed="${item.id===selected}"><strong>${escape(item.id==='other'?t('Other'):item.name)}</strong><span>${text(item.kind==='local'?'On your computer':item.kind==='cloud'?'Connected app':'Another app')}</span></button>`).join('')}</div><div class="connection-provider-panel">${instructions}${publishTest}${copyStatus()}</div>${extension?'':`<details class="connection-management"${managementOpen?' open':''}><summary>${text('Manage connected apps and devices')}</summary><div class="connection-management-content">${managementContent()}</div></details>`}</section>`;
     mounted.dismissLimits = null;
     if (provider.kind==='cloud') bindUploadLimits();
     copies.example=t('Use Minder Publish to publish a small sample HTML page named “Publish setup check” with link access and a one-day expiry. Update that same material to show “Version 2” without changing access or expiry. Verify the updated HTML at the original stable link and return that link. If publishing is unavailable, tell me which connection or permission is missing.');
@@ -169,8 +216,25 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
   root.innerHTML=`<section class="connection-page" data-page="connection"><p role="status">${text('Loading…')}</p></section>`;
   root.addEventListener('click',async event=>{
     if(!current())return;
-    const trigger=event.target.closest('button');if(!trigger||!root.contains(trigger)||trigger.disabled)return;
+    const trigger=event.target.closest('button');
+    if(!trigger||!root.contains(trigger)||trigger.disabled||trigger.getAttribute('aria-disabled')==='true')return;
     try {
+      const retry = trigger.dataset.connectionRetry;
+      if (Object.hasOwn(sections,retry)) {
+        trigger.setAttribute('aria-disabled','true');
+        await loadSections([retry]);
+        if (!current()) return;
+        const restoreFocus = root.ownerDocument?.activeElement===trigger;
+        render();
+        if (restoreFocus) {
+          const next = root.querySelector(`[data-connection-retry="${retry}"]`)
+            ?? root.querySelector(`[data-connection-section="${retry}"]`)
+            ?? root.querySelector(retry==='limits'?'[data-upload-limits] button':`[data-connection-provider="${selected}"]`);
+          next?.focus({preventScroll:true});
+        }
+        return;
+      }
+      if(extension && await extension.handle(trigger))return;
       if(trigger.hasAttribute('data-open-upload-limits')){await onOpenLimits();return;}
       if(trigger.dataset.connectionProvider){
         const provider=providers.find(item=>item.id===trigger.dataset.connectionProvider);
@@ -194,10 +258,32 @@ export async function mountConnection({root,api,t,escape,date,bytes,onOpenLimits
   root.ownerDocument?.addEventListener('pointerdown', event => {
     if (current()) mounted.dismissLimits?.(event);
   }, {signal:mounted.controller.signal});
+  async function loadSections(keys) {
+    const results = await Promise.allSettled(keys.map(key => sections[key].read()));
+    if (!current()) return;
+    const expired = results.find(result=>result.status==='rejected' && result.reason?.status===401);
+    if (expired) throw expired.reason;
+    results.forEach((result,index)=>{
+      const key = keys[index];
+      const section = sections[key];
+      if (result.status==='fulfilled' && result.value) {
+        section.save(result.value);
+        failures.delete(key);
+      } else {
+        const error = result.reason ?? new FeedbackError(t(section.message));
+        failures.set(key,error);
+      }
+    });
+  }
+
   try {
-    [distribution,connections,tokens,limits]=await Promise.all([api('/distribution'),api('/connections'),api('/tokens'),api('/capabilities').then(value=>value.limits)]);
-    if(!current())return;
-    if(!distribution||typeof distribution.instance_url!=='string'||typeof distribution.mcp_url!=='string'||!connections||typeof connections.enabled!=='boolean'||!Array.isArray(connections.connections)||!Array.isArray(tokens)&&!Array.isArray(tokens?.items))throw new Error(t('Could not complete the request.'));
+    await loadSections(Object.keys(sections));
+    if (!current()) return;
+    extension=mountExtension?.({
+      root,api,t,escape,date,current,onError,
+      renderManagement:section=>{section.innerHTML=expandedManagement();},
+    });
     render();
+    if(extension)await extension.load();
   }catch(error){if(current())onError(error);}
 }

@@ -1,6 +1,7 @@
 """Library status selection gates server queries and late responses consistently."""
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,9 +27,9 @@ const context={state:{session:{authenticated:true},page:'materials',generation:0
  $:node,$$:()=>[],formChange(){},showError:error=>{throw error;},icon:()=>'<svg></svg>',bytes:()=>'',date:()=>'',safeURL:x=>x,
  api:async path=>{calls.push(path);return {items:[],total:0};}};
 vm.createContext(context);
-vm.runInContext([line('const escape ='),line('const label ='),line('const accessName ='),line('const libraryStates ='),line('const defaultLibraryStates ='),
+vm.runInContext([line('const escape ='),line('const label ='),line('const accessName ='),line('const linkStates ='),line('const libraryStates ='),line('const defaultLibraryStates ='),line('const libraryLayouts ='),
  slice('function button(','function field('),
- slice('function statusFilter(','function materialStatus('),slice('function materialStatus(','function policyFields(')].join('\n'),context);
+ slice('function libraryViews(','function materialStatus('),slice('function materialStatus(','function policyFields(')].join('\n'),context);
 (async()=>{
  await context.loadMaterials();
  let query=new URL(calls.at(-1),'https://publish.test').searchParams;
@@ -89,4 +90,18 @@ vm.runInContext([line('const escape ='),line('const label ='),line('const access
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """.replace("SOURCE", json.dumps(source), 1)
     result = subprocess.run(["node"], input=harness, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("engine", ("chromium", "webkit"))
+def test_library_views_share_shell_layout_and_usage(engine):
+    executable = os.getenv(f"PUBLISH_APP_BROWSER_{engine.upper()}")
+    playwright = os.getenv("PUBLISH_APP_BROWSER_PLAYWRIGHT")
+    if not executable or not playwright:
+        pytest.skip(f"Set disposable {engine} executable and Playwright module paths")
+    node = shutil.which("node")
+    assert node
+    script = Path(__file__).with_name("private_library_browser.cjs")
+    result = subprocess.run([node, str(script)], capture_output=True, text=True, timeout=75,
+                            env=os.environ | {"PUBLISH_APP_BROWSER_ENGINE": engine})
     assert result.returncode == 0, result.stderr

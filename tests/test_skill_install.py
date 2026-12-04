@@ -199,4 +199,7 @@ def test_real_skill_reference_contains_quoted_executable_path_with_spaces(tmp_pa
         for reference in references:
             assert (entry.parent / reference).is_file(), reference
         installation = next(entry.parent / reference for reference in references if reference.endswith('/installation.md'))
-        assert str(executable) in installation.read_text()
+        installed = installation.read_text()
+        portable = skills.read_skill_files()["references/installation.md"].decode()
+        assert installed.startswith(portable.rstrip() + "\n\n## Installed CLI connection")
+        assert str(executable) in installed

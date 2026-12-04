@@ -1,6 +1,6 @@
 ---
 name: minder-publish
-description: Publish a finished file or static site to the user's Minder Publish instance, return a controlled link, or find and update an existing material. Use for publishing and managing results through CLI or connected MCP.
+description: Publish a file, built static site, or supported server application to the user's Minder Publish instance, and manage updates at the same link. Use the CLI or connected MCP as supported by the selected instance.
 ---
 <!-- minder-publish-managed-skill -->
 # Minder Publish
@@ -10,6 +10,8 @@ as `/minder:publish`; Codex uses `$minder-publish`. Both use this same source an
 load only the transport reference needed for the current task. For local terminal agents,
 start with [this installation](references/installation.md) for the executable
 and selected server; project directories do not select a different instance.
+For a first-time server deployment, ask about the
+[installation modes](references/installation.md) before starting.
 
 Publish the actual finished result to the selected instance. An explicit request
 to publish authorizes that result; ask only when the file, audience, or intended
@@ -31,6 +33,9 @@ already-built static directory or site archive with an explicit entry. Review
 the included manifest and sensitive exclusions before upload. Building the
 project is a separate task; never bypass exclusions or execute arbitrary build
 scripts merely to publish.
+For a prepared server application, follow the
+[Applications CLI workflow](references/cli.md) on an enabled instance.
+Cloud MCP publication tools cover files and static sites.
 
 Choose access from the request. For a result only the owner should open, use
 private access. For sharing with recipients, use link or password access and

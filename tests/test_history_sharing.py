@@ -89,7 +89,7 @@ async def test_shared_version_obeys_private_and_expired_current_policy(applicati
     client.cookies.clear()
     private = await client.get(old['stable_url'] + '~1', follow_redirects=False)
     assert 'old html' not in private.text and 'new html' not in private.text
-    assert 'Owner sign-in' in private.text
+    assert private.status_code == 404 and 'This link is unavailable.' in private.text
     assert (await client.patch(f"/api/v1/publications/{old['id']}", json={'access': 'link', 'expiry': {'mode': 'default'}}, headers=bearer)).status_code == 200
     assert (await client.post(f"/api/v1/publications/{old['id']}/expire", json={}, headers=bearer)).status_code == 200
     expired = await client.get(old['stable_url'] + '~1', follow_redirects=False)
@@ -137,7 +137,7 @@ async def test_shared_history_expired_retention_returns_unavailable(application,
         connection.execute('UPDATE revision SET recovery_until=? WHERE id=?', (iso(now()-timedelta(seconds=1)), old['current_revision']))
     client.cookies.clear()
     response = await client.get(old['stable_url'] + '~1', follow_redirects=False)
-    assert response.status_code == 410 and 'old html' not in response.text
+    assert response.status_code == 404 and 'old html' not in response.text
 
 
 async def test_shared_historical_guest_opening_counts_but_probe_does_not(application, client):

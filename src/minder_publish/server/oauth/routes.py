@@ -160,13 +160,16 @@ class OAuthService:
         try:
             request = await self._prepared_request(request)
             response = await handler(request)
-        except OAuthFailure as error:
-            response = problem(error.code, error.status)
-        except PublishError as error:
-            response = problem(
-                "temporarily_unavailable" if error.status >= 429 else "access_denied",
-                error.status,
-            )
+        except (OAuthFailure, PublishError) as error:
+            code = error.code
+            if isinstance(error, PublishError):
+                code = "temporarily_unavailable" if error.status >= 429 else "access_denied"
+            if handler == self.consent and "text/html" in request.headers.get("accept", "").lower():
+                response = self._consent_error(request, error.status)
+                if isinstance(error, PublishError) and error.retry_after is not None:
+                    response.headers["Retry-After"] = str(error.retry_after)
+            else:
+                response = problem(code, error.status)
         for key, value in {
             "Cache-Control": "no-store",
             "Pragma": "no-cache",
@@ -347,6 +350,30 @@ class OAuthService:
         )
         return await self.revoke_handler.handle(request)
 
+    def _consent_error(self, request, status):
+        # A browser has no use for an OAuth code on the instance-owned consent page.
+        # Keep protocol endpoints and registered callbacks on their existing wire format.
+        title = self._text(request, "Could not complete the request.")
+        message = self._text(
+            request,
+            "Too many attempts. Try again later." if status == 429
+            else "The application authorization could not be completed. Start again from the application.",
+        )
+        language, theme = self._consent_preferences(request)
+        return HTMLResponse(
+            oauth_page(title, f"<h1>{title}</h1><p>{message}</p>", language=language, theme=theme),
+            status_code=status,
+        )
+
+    @staticmethod
+    def _consent_preferences(request):
+        language = request.cookies.get("mp_lang", "en")
+        theme = request.cookies.get("mp_theme", "system")
+        return (
+            language if language in ("en", "ru", "es", "fr") else "en",
+            theme if theme in ("system", "light", "dark") else "system",
+        )
+
     def _consent_page(self, request, pending, payload, raw, *, invalid_password=False):
         client = self.store.client(payload["client_id"])
         if not client:
@@ -355,15 +382,18 @@ class OAuthService:
         def t(key):
             return self._text(request, key)
 
-        language = request.cookies.get("mp_lang", "en")
-        language = language if language in ("en", "ru", "es", "fr") else "en"
-        theme = request.cookies.get("mp_theme", "system")
-        theme = theme if theme in ("system", "light", "dark") else "system"
+        language, theme = self._consent_preferences(request)
         session = self.auth.session_info(raw)
         password = ""
         if not session["recent_auth"] or invalid_password:
             # The singleton owner belongs to the verified session, never client metadata.
             username = html.escape(self.auth.username(), quote=True)
+            error = (
+                '<p id="oauth-password-error" class="field-error" role="alert">'
+                + t("Incorrect owner password. Try again.") + '</p>'
+                if invalid_password else ""
+            )
+            invalid = ' aria-describedby="oauth-password-error" aria-invalid="true" autofocus' if error else ""
             password = (
                 '<div class="oauth-password">'
                 '<div class="form-field"><label for="oauth-owner-username">'
@@ -371,15 +401,11 @@ class OAuthService:
                 + f'</label><input id="oauth-owner-username" name="username" type="text" autocomplete="username" value="{username}" readonly></div>'
                 '<div class="form-field"><label for="oauth-owner-password">'
                 + t("Confirm owner password")
-                + '</label><input id="oauth-owner-password" name="password" type="password" autocomplete="current-password" required></div></div>'
+                + f'</label><input id="oauth-owner-password" name="password" type="password" autocomplete="current-password"{invalid} required>{error}</div></div>'
             )
         scopes = "".join(
             f"<li>{t('The application can create, change and delete your publications.' if scope == 'materials:manage' else 'The application can read your publications.')}</li>"
             for scope in payload["scopes"]
-        )
-        error = (
-            '<p class="error" role="alert">' + t("Invalid username or password.") + '</p>'
-            if invalid_password else ""
         )
         body = (
             f'<h1>{t("Authorize application")}</h1>'
@@ -387,7 +413,7 @@ class OAuthService:
             f'<dl class="oauth-callback"><dt>{t("Redirect URI")}</dt><dd>{html.escape(payload["redirect_uri"])}</dd></dl>'
             f'<h3>{t("Requested permissions")}</h3><ul class="oauth-scopes">{scopes}</ul>'
             f'<p class="oauth-scope-note">{t("You are granting access to this instance only.")}</p>'
-            f'{error}<form method="post" action="/oauth/consent" id="oauth-consent-form">'
+            '<form method="post" action="/oauth/consent" id="oauth-consent-form">'
             f'<input type="hidden" name="request" value="{html.escape(pending, quote=True)}">'
             f'<input type="hidden" name="csrf" value="{html.escape(self.auth.csrf(raw), quote=True)}">{password}'
             f'<div class="oauth-actions"><button class="primary" type="submit" name="decision" value="approve">{t("Approve")}</button>'

@@ -7,15 +7,60 @@ from minder_publish.errors import PublishError
 from .core import iso, now, parse
 
 
+DAILY_KEYS = {
+    "publication_statistics_daily": ("publication_id",),
+    "publication_owner_statistics_daily": ("publication_id",),
+    "app_opening_daily": ("app_id", "audience"),
+}
+
+
+def validate_statistics_period(days):
+    if days not in (7, 30, 90):
+        raise PublishError("invalid_statistics_period", 400, field="days")
+
+
+class DailyOpenings:
+    def __init__(self, operations):
+        self.operations = operations
+
+    def cutoff(self, timestamp):
+        return timestamp.date() - timedelta(days=self.operations["stats_retention_days"] - 1)
+
+    def cleanup(self, connection, timestamp):
+        tables = ["publication_statistics_daily", "publication_owner_statistics_daily"]
+        if connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='app_opening_daily'"
+        ).fetchone():
+            tables.append("app_opening_daily")
+        cutoff = self.cutoff(timestamp).isoformat()
+        for table in tables:
+            connection.execute(f"DELETE FROM {table} WHERE day<?", (cutoff,))
+        return tables
+
+    def record(self, connection, timestamp, table, identity):
+        tables = self.cleanup(connection, timestamp)
+        keys = (*DAILY_KEYS[table], "day")
+        values = (*identity, timestamp.date().isoformat())
+        match = " AND ".join(f"{key}=?" for key in keys)
+        if connection.execute(f"UPDATE {table} SET opens=opens+1 WHERE {match}", values).rowcount:
+            return True
+        count = connection.execute("SELECT " + "+".join(
+            f"(SELECT COUNT(*) FROM {name})" for name in tables
+        )).fetchone()[0]
+        if count >= self.operations["stats_daily_row_limit"]:
+            return False
+        placeholders = ",".join("?" for _ in keys)
+        connection.execute(f"INSERT INTO {table} ({','.join(keys)},opens) VALUES ({placeholders},1)", values)
+        return True
+
+
 class Statistics:
     def __init__(self, core):
         self.core = core
+        self.daily = DailyOpenings(core.config.operations)
 
     def cleanup(self, connection, timestamp=None):
-        timestamp = timestamp or now()
-        cutoff = (timestamp.date() - timedelta(days=self.core.config.operations["stats_retention_days"] - 1)).isoformat()
-        connection.execute("DELETE FROM publication_statistics_daily WHERE day<?", (cutoff,))
-        connection.execute("DELETE FROM publication_owner_statistics_daily WHERE day<?", (cutoff,))
+        self.daily.cleanup(connection, timestamp or now())
 
     def totals(self, identifiers):
         if not identifiers:
@@ -43,7 +88,6 @@ class Statistics:
         if not publication["owner_counts" if owner else "guest_counts"] or publication.get("deletion_state"):
             return
         timestamp = now()
-        day = timestamp.date().isoformat()
         # Table names are internal constants, never request values.
         aggregate = "publication_owner_statistics" if owner else "publication_statistics"
         daily = aggregate + "_daily"
@@ -58,19 +102,7 @@ class Statistics:
                 (identifier, iso(timestamp), publication.get("view_count", 0)),
             )
         connection.execute(f"UPDATE {aggregate} SET total=total+1,last_opened=? WHERE publication_id=?", (iso(timestamp), identifier))
-        self.cleanup(connection, timestamp)
-        exists = connection.execute(f"SELECT 1 FROM {daily} WHERE publication_id=? AND day=?", (identifier, day)).fetchone()
-        has_capacity = bool(exists)
-        if not has_capacity:
-            count = connection.execute(
-                "SELECT (SELECT COUNT(*) FROM publication_statistics_daily)+(SELECT COUNT(*) FROM publication_owner_statistics_daily)"
-            ).fetchone()[0]
-            has_capacity = count < self.core.config.operations["stats_daily_row_limit"]
-        if has_capacity:
-            connection.execute(
-                f"INSERT INTO {daily} VALUES(?,?,1) ON CONFLICT(publication_id,day) DO UPDATE SET opens=opens+1", (identifier, day),
-            )
-        else:
+        if not self.daily.record(connection, timestamp, daily, (identifier,)):
             connection.execute(f"UPDATE {aggregate} SET incomplete=1 WHERE publication_id=?", (identifier,))
         if not owner:
             publication["view_count"] = publication.get("view_count", 0) + 1
@@ -83,7 +115,7 @@ class Statistics:
         row = connection.execute(f"SELECT * FROM {aggregate} WHERE publication_id=?", (identifier,)).fetchone()
         timestamp = now()
         start = timestamp.date() - timedelta(days=days - 1)
-        cutoff = timestamp.date() - timedelta(days=self.core.config.operations["stats_retention_days"] - 1)
+        cutoff = self.daily.cutoff(timestamp)
         values = dict(connection.execute(f"SELECT day,opens FROM {aggregate}_daily WHERE publication_id=? AND day>=?", (identifier, max(start, cutoff).isoformat())).fetchall())
         started_at = row["started_at"] if row else self._owner_start(connection, publication) if owner else None
         interrupted = False
@@ -106,8 +138,7 @@ class Statistics:
         return result
 
     def read(self, identifier, days=30):
-        if days not in (7, 30, 90):
-            raise PublishError("invalid_statistics_period", 400, field="days")
+        validate_statistics_period(days)
         with self.core.repository.connect() as connection:
             publication = self.core._publication(connection, identifier)
             if publication.get("deletion_state"):

@@ -35,6 +35,8 @@ have one source in [`defaults.json`](../src/minder_publish/defaults.json).
 Use the source for a [published release tag](https://github.com/S1lash/minder-publish/releases/latest).
 These commands build and start containers on your own host. Review the Dockerfile
 and Compose configuration before running them.
+The standard installation publishes files and static sites. You can also
+[enable Applications](#add-application-hosting) on a compatible Linux host.
 
 ```sh
 cp .env.example .env
@@ -171,6 +173,108 @@ restricted ownership, run `docker compose exec proxy nginx -t`, then
 `docker compose exec proxy nginx -s reload`. No certificate provider account, DNS
 credential or renewal service is bundled into the application.
 
+## Add application hosting
+
+Applications run their own HTTP server behind a Publish link. They can store
+data across releases. Use this mode for a single owner and for builds the owner
+has reviewed. The first start requires approval in the cabinet. A local agent
+with permission to update that application can publish builds to the same link.
+
+The runner uses gVisor Systrap, a dedicated Docker engine and mutual TLS on an
+internal bridge. It gives application processes no direct network egress or
+host ports. The control domain and its existing wildcard certificate cover app
+origins. The default runner allows 10 applications and 2 running at once. CPU,
+memory and storage have separate limits and are shown in **Usage**.
+
+1. Use an Ubuntu 24.04 x86-64 host with systemd, cgroup v2, loop devices and ext4
+   for `/var/lib`. The runner reserves 9 GiB for its storage pools and leaves the
+   larger of 12 GiB and 25% of the filesystem free. Budget separately for existing
+   material data, backups and OS headroom. Install `python3`, `build-essential`,
+   `libc6-dev`, `e2fsprogs`, `openssl`, `iproute2` and `util-linux`.
+   The installation parents `/opt`, `/etc`, `/var/lib` and `/etc/systemd/system`
+   must be real root-owned directories without group or other write access.
+2. Use Docker Engine 29.10.0 and containerd 2.4.2 for this release. Download the
+   amd64 `runsc` Debian archive from `deb_url` in
+   [gvisor.json](../deploy/applications/gvisor.json). Keep the archive for the
+   installer's hash check. Installing the package with APT can configure your shared Docker.
+   [Docker Engine installation](https://docs.docker.com/engine/install/ubuntu/) ·
+   [gVisor signed APT repository](https://gvisor.dev/docs/user_guide/install/#install-from-an-apt-repository)
+3. Complete the standard installation, including the wildcard DNS and TLS setup.
+   Leave `PUBLISH_APP_HOSTING=disabled` in `.env`. The second Compose file
+   enables the mode and supplies its runner connection.
+   From that release directory, prepare and start the runner with the downloaded
+   archive.
+
+   ```sh
+   sudo python3 deploy/applications/runner_admin.py preflight
+   sudo python3 deploy/applications/runner_admin.py prepare --runsc-deb /path/to/runsc.deb
+   sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py start
+   sudo docker compose --env-file .env --env-file /etc/minder-publish-runner/compose.env \
+     -f compose.yaml -f deploy/applications/compose.applications.yaml up -d --wait
+   sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py verify
+   ```
+
+   Preparation checks the package hashes and reserves a private runner subnet.
+   Supply `--runner-subnet` if your host needs a specific free private IPv4 range.
+   Use both Compose files whenever recreating the cabinet with Applications enabled.
+
+From **Connection**, use a CLI device with **Manage materials** and choose
+**Allow app drafts** for that device. Copy its setup instructions. Test with an
+application you can discard. Export one runnable Linux amd64 image. For example,
+run these commands from the application’s build directory.
+
+```sh
+docker buildx build --load --platform linux/amd64 -t my-app:1 .
+docker image save --platform linux/amd64 --output my-app.tar my-app:1
+```
+
+Submit the archive with `minder-publish app submit my-app.tar --name "My app"`.
+Approve its first start, open the short link as owner and guest, then update
+the build and check that the link and data carry over.
+
+To disable the feature, recreate the cabinet using base Compose and then stop
+the runner. The runner pools and application data are retained.
+
+```sh
+sudo docker compose -f compose.yaml up -d --wait
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py disable
+```
+
+For a runner upgrade, pause writes and take a consistent backup as described
+in [Backup and restore](#backup-and-restore). Include a consistent copy of the
+runner's state, pools and configuration. Switch to base Compose and disable the
+runner, then prepare and verify the new release. Keep the prior release and its
+matching data together for recovery.
+
+### Renew the runner connection
+
+The private runner and cabinet certificates expire after 180 days. Renew them
+before they expire. The public wildcard certificate uses its own renewal process.
+Schedule a maintenance window for Applications. The base cabinet can continue
+serving files and sites while the runner is stopped.
+
+From the release directory, switch to base Compose, stop the runner and issue
+the new pair with fresh pins.
+
+```sh
+sudo docker compose -f compose.yaml up -d --wait
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py disable
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py renew
+```
+
+`renew` prints both expiration dates, the root-only backup path and the exact
+commands to start the runner, re-enable Applications and verify the new
+connection. Run those commands in order, then start and open an application.
+
+If verification fails, switch to base Compose and disable the runner again.
+Use the previous identity path printed by `renew` while its certificates remain
+valid, then run the restart and verification commands printed by the restore.
+
+```sh
+sudo python3 /opt/minder-publish-runner/deploy/runner_admin.py restore-identity \
+  --from-backup /etc/minder-publish-runner/runner-identity-previous-EXAMPLE/identity
+```
+
 ## Connect an AI tool
 
 The control origin's `/` shows a neutral page to a signed-out visitor, with guidance
@@ -205,6 +309,10 @@ wheel in `dist/client/`. The version must match the running server. The cabinet
 provides download links and checksums for the installer, CLI wheel, complete
 skill ZIP and plugin package. The CLI download is unavailable when no wheel is
 configured.
+
+The same CLI wheel works in both hosting modes. The `app` commands require
+Applications to be enabled, a device with **Manage materials** and the
+[application grant for the operation](../skill/minder-publish/references/cli.md#applications).
 
 Remote MCP is disabled by default. For Docker Compose, set `PUBLISH_REMOTE_MCP=true`
 in `.env`. If the service is already running, apply the new environment to the
@@ -431,6 +539,21 @@ restore. When the latest ledger has revoked the primary name in a snapshot, use 
 more recent snapshot instead of serving through an old address. Before exposing
 the restored instance, confirm deleted materials and disabled addresses are still
 unavailable. The ledger can only account for changes it recorded.
+
+With Applications, preserve the latest signed deletion ledger separately. The
+current format (version 4) tracks reserved and revoked app addresses, deleted
+application IDs and build references for pending cleanup. Restore verifies the
+signature with the backup's `publication-password.key`. It rejects a ledger from
+another controller, one exported before the snapshot, or one missing the signed
+records required by the backup. Restoring an older checkpoint with the latest
+ledger keeps deleted applications and their addresses closed.
+
+Link renames use separate reservations. A later reservation can protect a newer
+name without making it active. If a material or application primary name in the
+snapshot was revoked by a rename, use a newer snapshot. Restore runner images,
+persistent volumes and runner state separately. Reconcile an older paired runner
+checkpoint against the restored catalog and complete its pending cleanup before
+allowing incoming application traffic.
 
 For a core schema 6 upgrade, save a stopped, verified backup and the matching
 image. The migration keeps existing ordinary and pinned URLs and their default

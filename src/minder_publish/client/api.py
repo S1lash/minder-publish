@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,55 @@ from .preflight import prepare
 UNSET = object()
 IDENTIFIER = re.compile(r"^[A-Za-z0-9_-]{1,200}$")
 LINK_NAMES_UPLOAD_FIELD = "supports_link_names"
+MAX_PROBLEM_BYTES = 64 * 1024
+_BROWSER_UPLOAD_UNCONFIRMED = (
+    "If no upload link was returned, wait for the unconfirmed request to expire before creating another."
+)
+
+
+def _read_payload(response, limit):
+    if limit is None:
+        return response.read()
+    payload = bytearray()
+    for block in response.iter_bytes():
+        if len(payload) + len(block) > limit:
+            return None
+        payload.extend(block)
+    return payload
+
+
+def _json_payload(payload):
+    if payload is None:
+        return None
+    try:
+        return json.loads(payload)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _response_error(response, *, response_limit=None, fallback_code="http_error"):
+    limit = (
+        min(response_limit, MAX_PROBLEM_BYTES)
+        if response_limit is not None
+        else MAX_PROBLEM_BYTES
+    )
+    media_type = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
+    problem = None
+    if media_type in ("application/json", "application/problem+json"):
+        payload = _read_payload(response, limit)
+        if payload is None:
+            return ClientError(
+                "invalid_response",
+                "The instance response exceeded the client limit.",
+                status=502,
+            )
+        problem = _json_payload(payload)
+    return ClientError.from_problem(
+        response.status_code,
+        problem,
+        fallback_code=fallback_code,
+        retry_after=response.headers.get("Retry-After"),
+    )
 
 
 def link_name_upload_fields(capabilities: dict) -> dict:
@@ -105,14 +155,36 @@ class PublishClient:
     def close(self):
         self.http.close()
 
-    def request(self, method: str, path: str, **kwargs):
+    def request(
+        self, method: str, path: str, *, response_limit=None, outcome_action=None, **kwargs
+    ):
         try:
-            response = self.http.request(method, "api/v1/" + path.lstrip("/"), **kwargs)
+            return self._request(method, path, response_limit, **kwargs)
+        except ClientError as error:
+            if not outcome_action or error.definitive_rejection:
+                raise
+            raise ClientError(
+                error.code,
+                "The instance did not confirm whether this change was applied.",
+                status=error.status,
+                field=error.field,
+                actual=error.actual,
+                limit=error.limit,
+                action=outcome_action,
+            ) from error
+
+    def _request(self, method, path, response_limit, **kwargs):
+        target = "api/v1/" + path.lstrip("/")
+        try:
+            with self.http.stream(method, target, **kwargs) as response:
+                if not response.is_success:
+                    raise _response_error(response, response_limit=response_limit)
+                payload = _read_payload(response, response_limit)
         except httpx.TimeoutException as error:
             raise ClientError(
                 "timeout",
-                "The instance did not respond within the operation deadline.",
-                action="Check the connection and inspect the publication before retrying a mutation.",
+                "The instance did not respond in time.",
+                action="Check the connection and status of any pending change before trying again.",
             ) from error
         except httpx.HTTPError as error:
             raise ClientError(
@@ -120,32 +192,34 @@ class PublishClient:
                 "Could not contact the configured instance.",
                 action="Check its URL, TLS certificate and availability.",
             ) from error
-        try:
-            body = response.json()
-        except ValueError:
-            body = None
-        if not 200 <= response.status_code < 300:
-            problem = body if isinstance(body, dict) else {}
+        if payload is None:
             raise ClientError(
-                problem.get("code", "http_error"),
-                problem.get("detail", "The instance rejected the request."),
-                status=response.status_code,
-                field=problem.get("field"),
-                actual=problem.get("actual"),
-                limit=problem.get("limit"),
-                action=problem.get("action"),
+                "invalid_response",
+                "The instance response exceeded the client limit.",
+                status=502,
             )
+        body = _json_payload(payload)
         if not isinstance(body, dict) or "data" not in body:
             raise ClientError(
                 "invalid_response",
-                "The instance returned an invalid API envelope.",
+                "The instance returned an invalid API response.",
                 status=502,
             )
         return body["data"]
 
     def create_file_upload(self, intent: dict) -> dict:
-        result = self.request("POST", "upload-jobs", json=intent)
-        result["upload_url"] = self.base_url + "/upload/" + identifier(result["id"])
+        result = self.request(
+            "POST", "upload-jobs", json=intent, outcome_action=_BROWSER_UPLOAD_UNCONFIRMED,
+        )
+        job_id = result.get("id") if isinstance(result, dict) else None
+        if not isinstance(job_id, str) or not IDENTIFIER.fullmatch(job_id):
+            raise ClientError(
+                "invalid_response",
+                "The instance did not confirm whether the browser upload was requested.",
+                status=502,
+                action=_BROWSER_UPLOAD_UNCONFIRMED,
+            )
+        result["upload_url"] = self.base_url + "/upload/" + job_id
         return result
 
     def get_file_upload(self, job_id: str) -> dict:
@@ -199,12 +273,7 @@ class PublishClient:
                 )
             return result
         except ClientError as error:
-            if (
-                400 <= error.status < 500
-                and isinstance(error.code, str)
-                and error.code
-                and error.code != "http_error"
-            ):
+            if error.definitive_rejection:
                 self._abort_upload(upload_id)
                 raise
             raise ClientError(
@@ -220,7 +289,14 @@ class PublishClient:
             ) from error
 
     def cancel_file_upload(self, job_id: str) -> dict:
-        return self.request("DELETE", "upload-jobs/" + identifier(job_id))
+        return self.request(
+            "DELETE",
+            "upload-jobs/" + identifier(job_id),
+            outcome_action=(
+                f"Call MCP get_file_upload with id={job_id} on the same connection "
+                "to check the request status."
+            ),
+        )
 
     def capabilities(self) -> dict:
         self._capabilities = self.request("GET", "capabilities")
@@ -245,32 +321,33 @@ class PublishClient:
     def get(self, publication_id: str) -> dict:
         return self.request("GET", f"publications/{identifier(publication_id)}")
 
-    def patch(self, publication_id: str, changes: dict) -> dict:
+    def _publication_mutation(self, method, publication_id, suffix="", **kwargs):
+        path = "publications/" + identifier(publication_id) + suffix
         return self.request(
-            "PATCH", f"publications/{identifier(publication_id)}", json=changes
+            method,
+            path,
+            outcome_action=(
+                f"Run minder-publish info {publication_id} --json or call MCP get_artifact with "
+                f"id={publication_id} on the same connection. Check whether the change already "
+                "applied before sending it again."
+            ),
+            **kwargs,
         )
+
+    def patch(self, publication_id: str, changes: dict) -> dict:
+        return self._publication_mutation("PATCH", publication_id, json=changes)
 
     def pause(self, publication_id: str, paused: bool = True) -> dict:
-        return self.request(
-            "POST",
-            f"publications/{identifier(publication_id)}/pause",
-            json={"paused": paused},
-        )
+        return self._publication_mutation("POST", publication_id, "/pause", json={"paused": paused})
 
     def expire(self, publication_id: str) -> dict:
-        return self.request(
-            "POST", f"publications/{identifier(publication_id)}/expire", json={}
-        )
+        return self._publication_mutation("POST", publication_id, "/expire", json={})
 
     def extend(self, publication_id: str, seconds: int) -> dict:
-        return self.request(
-            "POST",
-            f"publications/{identifier(publication_id)}/extend",
-            json={"seconds": seconds},
-        )
+        return self._publication_mutation("POST", publication_id, "/extend", json={"seconds": seconds})
 
     def delete(self, publication_id: str) -> dict:
-        return self.request("DELETE", f"publications/{identifier(publication_id)}")
+        return self._publication_mutation("DELETE", publication_id)
 
     def open(self, publication_id: str) -> dict:
         return self.request("GET", f"publications/{identifier(publication_id)}/open")
@@ -476,19 +553,7 @@ class PublishClient:
                     "GET", f"api/v1/publications/{identifier(publication_id)}/download"
                 ) as response:
                     if response.status_code != 200:
-                        response.read()
-                        body = (
-                            response.json()
-                            if response.headers.get("content-type", "").startswith(
-                                "application/"
-                            )
-                            else {}
-                        )
-                        raise ClientError(
-                            body.get("code", "download_failed"),
-                            body.get("detail", "Download failed."),
-                            status=response.status_code,
-                        )
+                        raise _response_error(response, fallback_code="download_failed")
                     with os.fdopen(descriptor, "wb") as output:
                         descriptor = -1
                         for chunk in response.iter_bytes():

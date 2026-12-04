@@ -6,6 +6,7 @@ import {mountVersionSharing} from './viewer-sharing.js';
 import {mountViewerActions} from './viewer-actions.js';
 import {mountStatistics} from './statistics.js';
 import {copyResolvedLink,mountManualCopy} from './link-copy.js';
+import {FeedbackError,RequestError,clearFeedback,describeError,isUncertainWrite,showFeedback} from './feedback.js';
 
 import {linkEndpoint,mountPublicationLink} from './publication-link.js';
 
@@ -19,7 +20,7 @@ const drawer=$('#viewer-drawer');
 const toast=$('#viewer-toast');
 const manualCopy = $('#manual-copy-dialog');
 const showManualCopy = mountManualCopy(manualCopy);
-let toastTimer,restoreBusy=false,copyLinkAttempt=0;
+let toastTimer,restoreBusy=false,restoreOutcome=null,copyLinkAttempt=0;
 let session,material,historyData,selected,settings,actions,sharing,statistics,epoch=0;
 const date=value=>value?new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short',...(settings?.defaults?.timezone&&settings.defaults.timezone!=='browser'?{timeZone:settings.defaults.timezone}:{})}).format(new Date(value)):t('No expiry');
 const bytes=value=>`${new Intl.NumberFormat(document.documentElement.lang,{maximumFractionDigits:1}).format(Number(value)/1024)} KiB`;
@@ -27,14 +28,56 @@ const current=()=>!!session?.authenticated;
 async function api(path,{method='GET',body,reauth=true}={}) {
   const activeSession=session;
   const response=await fetch(`/api/v1${path}`,{method,credentials:'same-origin',headers:{Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json'}:{}),...(method!=='GET'?{'X-CSRF-Token':session?.csrf_token||''}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+  if(response.status===204)return null;
   const result=await response.json().catch(()=>({}));
-  if(!response.ok){if(reauth&&response.status===403&&result.code==='reauthentication_required'&&activeSession?.authenticated&&session===activeSession){await confirmOwner({session:activeSession,getSession:()=>session,t,escape,request:password=>api('/auth/reauth',{method:'POST',body:{password},reauth:false})});if(session!==activeSession)throw new Error(t('Your session expired. Sign in again.'));return api(path,{method,body,reauth:false});}const error=new Error(response.status===401?t('Your session expired. Sign in again.'):result.detail||t('Could not complete the request.'));error.status=response.status;error.code=result.code;throw error;}
+  if(!response.ok){
+    if(reauth&&response.status===403&&result.code==='reauthentication_required'&&activeSession?.authenticated&&session===activeSession){
+      await confirmOwner({session:activeSession,getSession:()=>session,t,escape,request:password=>api('/auth/reauth',{method:'POST',body:{password},reauth:false})});
+      if(session!==activeSession)throw new RequestError({},401);
+      return api(path,{method,body,reauth:false});
+    }
+    throw new RequestError(result,response.status);
+  }
+  if(!Object.hasOwn(result,'data'))throw new RequestError({},502);
   return result.data;
 }
-function showError(error) {
-  const output=$('#viewer-error');output.replaceChildren(document.createTextNode(error.message||t('Could not complete the request.')));output.hidden=false;
-  if(error.status===401){publicationLink.close();sharing?.close();actions?.close();epoch++;session=null;cancelOwnerConfirmation();manualCopy.close();$('#viewer-confirm').close();$('#viewer-content').replaceChildren();drawer.close();$('#viewer-tools').disabled=true;const link=document.createElement('a');link.href='/login?return_to='+encodeURIComponent(location.pathname+location.search);link.textContent=t('Sign in');output.append(link);}
+const errorMessage = error => describeError(error,t);
+const unknownChange = 'Could not confirm whether the change was saved. Check the current state before trying again.';
+const savedRefresh = 'The change was saved. Refresh to see the latest information.';
+const restoreConflict = 'The material changed. Reload it before restoring a version.';
+function viewerFeedback(message,{kind='error',retry=false,dismissible=!retry}={}){
+  const notice = $('#viewer-feedback');
+  notice.hidden=false;
+  showFeedback($('#viewer-error'),message,{
+    kind, dismissible, returnFocus: $('#viewer-tools'), onDismiss: () => { notice.hidden=true; },
+  });
+  $('#viewer-refresh').hidden=!retry;
 }
+function showError(error,{retry=false,category}={}) {
+  const output=$('#viewer-error');
+  if(error.status!==401){
+    viewerFeedback(category ? t(category) : errorMessage(error),{retry,kind:category?'warning':'error'});
+    return;
+  }
+  publicationLink.close();sharing?.close();actions?.close();epoch++;session=null;
+  cancelOwnerConfirmation();manualCopy.close();$('#viewer-confirm').close();$('#viewer-content').replaceChildren();
+  drawer.close();$('#viewer-tools').disabled=true;
+  viewerFeedback(errorMessage(error),{dismissible:false});
+  const link=document.createElement('a');
+  link.href='/login?return_to='+encodeURIComponent(location.pathname+location.search);
+  link.textContent=t('Sign in');output.append(link);
+}
+$('#viewer-refresh').addEventListener('click',async event=>{
+  const button=event.currentTarget;
+  if(!current()){location.reload();return;}
+  button.disabled=true;
+  try{
+    await refresh({loadSettings:!settings});
+    $('#viewer-feedback').hidden=true;
+    $('#viewer-tools').focus();
+  }catch(error){showError(error,{retry:true});}
+  finally{button.disabled=false;}
+});
 function clearPassword(){actions?.clearSecrets();}
 function notify(key){clearTimeout(toastTimer);([...document.querySelectorAll('dialog[open]')].at(-1)||document.body).append(toast);toast.textContent=t(key);toast.hidden=false;toastTimer=setTimeout(()=>toast.hidden=true,4000);}
 function closeDrawer(){copyLinkAttempt++;publicationLink.close();sharing?.close();actions?.close();manualCopy.close();drawer.close();$('#viewer-tools').setAttribute('aria-expanded','false');$('#viewer-tools').focus();}
@@ -107,14 +150,16 @@ function selectRevision(id,{latest=false}={}){
   selected=revision;setRevisionURL(latest?undefined:id);
   render();renderContent();closeDrawer();
 }
-async function refresh({loadSettings=false}={}){
+async function refresh({loadSettings=false,latest=false}={}){
   const request=++epoch;
-  const values=await Promise.all([api(endpoint),api(endpoint+'/revisions'),...(loadSettings?[api('/settings')]:[])]);if(request!==epoch||!current())return;
+  const values=await Promise.all([api(endpoint),api(endpoint+'/revisions'),...(loadSettings?[api('/settings')]:[])]);if(request!==epoch||!current())return false;
   [material,historyData]=values;if(loadSettings)settings=values[2];
+  if(latest)setRevisionURL();
   const requested=new URLSearchParams(location.search).get('revision')||initialRevision;
   selected=requested?historyData.items.find(item=>item.revision_id===requested):historyData.items.find(item=>item.revision_id===material.current_revision)||historyData.items[0];
-  if(!selected)throw new Error(t('The files for this version are no longer stored.'));
+  if(!selected)throw new FeedbackError(t('The files for this version are no longer stored.'));
   render();renderContent();$('#viewer-tools').disabled=false;
+  return true;
 }
 $('#viewer-tools').addEventListener('click',()=>{actions.clearSecrets();drawer.showModal();$('#viewer-tools').setAttribute('aria-expanded','true');statistics?.refresh();});
 $('#viewer-close').addEventListener('click',closeDrawer);
@@ -142,7 +187,7 @@ function updateMaterialLink(snapshot) {
 }
 const publicationLink = mountPublicationLink({
   api, getSession: () => session, t, escape, onError: showError,
-  errorMessage: error => error instanceof TypeError ? t('The server is unavailable. Check your connection and try again.') : error.message,
+  errorMessage,
   showManualCopy,
 });
 $('#viewer-edit-link').addEventListener('click', event => {
@@ -150,9 +195,11 @@ $('#viewer-edit-link').addEventListener('click', event => {
   copyLinkAttempt++;
   publicationLink.open(identifier, event.currentTarget, updateMaterialLink);
 });
-$('#viewer-copy').addEventListener('click', async () => {
+$('#viewer-copy').addEventListener('click', async event => {
   if (!current() || !drawer.open) return;
-  const owner = session, attempt = ++copyLinkAttempt;
+  const owner = session, attempt = ++copyLinkAttempt, button = event.currentTarget;
+  const output=$('#viewer-copy-error');
+  clearFeedback(output);
   const active = () => session === owner && drawer.open && attempt === copyLinkAttempt;
   try {
     await copyResolvedLink({
@@ -166,38 +213,98 @@ $('#viewer-copy').addEventListener('click', async () => {
       fallback: url => showManualCopy(url, t('Copy this link')),
     });
   } catch (error) {
-    if (active()) showError(error);
+    if(!active())return;
+    if(error.status===401)showError(error);
+    else showFeedback(output,errorMessage(error),{dismissible:true,returnFocus:button});
   }
 });
-$('#viewer-restore').addEventListener('click',()=>{if(restoreBusy||!current())return;$('#viewer-confirm-error').hidden=true;$('#viewer-confirm').showModal();});
-$('#viewer-restore-cancel').addEventListener('click',()=>{if(!restoreBusy)$('#viewer-confirm').close();});
-$('#viewer-confirm').addEventListener('cancel',event=>{if(restoreBusy)event.preventDefault();});
-$('#viewer-restore-confirm').addEventListener('click',async event=>{
-  const dialog=$('#viewer-confirm');if(restoreBusy||!current()||!dialog.open)return;
-  const owner=session,revision=selected.revision_id,expectedRevision=material.current_revision;
-  const controls=[event.currentTarget,$('#viewer-restore-cancel')];
-  restoreBusy=true;dialog.setAttribute('aria-busy','true');controls.forEach(control=>control.disabled=true);
-  $('#viewer-confirm-error').hidden=true;
-  let committed=false;
+const restoreDialog=$('#viewer-confirm');
+const restoreError=$('#viewer-confirm-error');
+const restoreCheck=$('#viewer-restore-check');
+const restoreConfirm=$('#viewer-restore-confirm');
+const restoreCancel=$('#viewer-restore-cancel');
+$('#viewer-restore').addEventListener('click',()=>{
+  if(restoreBusy||!current())return;
+  if(restoreOutcome)showFeedback(restoreError,t(restoreOutcome),{kind:'warning'});
+  else clearFeedback(restoreError);
+  restoreConfirm.hidden=!!restoreOutcome;
+  restoreCheck.hidden=!restoreOutcome;
+  restoreDialog.showModal();
+});
+restoreCancel.addEventListener('click',()=>{if(!restoreBusy)restoreDialog.close();});
+restoreDialog.addEventListener('cancel',event=>{if(restoreBusy)event.preventDefault();});
+function setRestoreBusy(busy){
+  restoreBusy=busy;
+  if(busy)restoreDialog.setAttribute('aria-busy','true');
+  else restoreDialog.removeAttribute('aria-busy');
+  for(const control of [restoreConfirm,restoreCheck,restoreCancel])control.disabled=busy;
+}
+async function checkRestoreState(owner){
+  restoreCheck.hidden=false;
+  restoreConfirm.hidden=true;
+  showFeedback(restoreError,t(restoreOutcome),{kind:'warning'});
   try{
-    await api(`${endpoint}/revisions/${encodeURIComponent(revision)}/restore`,{method:'POST',body:{expected_revision:expectedRevision}});committed=true;
-    if(!current()||session!==owner)return;
-    dialog.close();setRevisionURL();await refresh();
+    if(!await refresh({latest:true})||!current()||session!==owner||!restoreDialog.open)return;
+    const reviewed=restoreOutcome;
+    restoreOutcome=null;
+    restoreDialog.close();
+    closeDrawer();
+    if(reviewed===restoreConflict)viewerFeedback(t('The current version changed. Review it before publishing again.'),{kind:'warning'});
+    else if(reviewed===unknownChange)viewerFeedback(t(unknownChange),{kind:'warning'});
   }catch(error){
-    if(current()&&session===owner){
-      if(error.status===401||committed)showError(error);
-      else if(dialog.open){$('#viewer-confirm-error').textContent=error.status===409?t('The material changed. Reload it before restoring a version.'):error.message;$('#viewer-confirm-error').hidden=false;}
+    if(!current()||session!==owner)return;
+    if(error.status===401){showError(error);return;}
+    showFeedback(restoreError,t(restoreOutcome),{kind:'warning',scroll:true});
+    restoreCheck.hidden=false;
+    restoreConfirm.hidden=true;
+  }
+}
+restoreCheck.addEventListener('click',async()=>{
+  if(restoreBusy||!restoreOutcome||!current())return;
+  setRestoreBusy(true);
+  try{await checkRestoreState(session);}
+  finally{setRestoreBusy(false);if(restoreDialog.open)restoreCheck.focus();}
+});
+restoreConfirm.addEventListener('click',async()=>{
+  if(restoreBusy||restoreOutcome||!current()||!restoreDialog.open)return;
+  const owner=session,revision=selected.revision_id,expectedRevision=material.current_revision;
+  setRestoreBusy(true);
+  clearFeedback(restoreError);
+  try{
+    await api(`${endpoint}/revisions/${encodeURIComponent(revision)}/restore`,{method:'POST',body:{expected_revision:expectedRevision}});
+    if(!current()||session!==owner)return;
+    restoreOutcome=savedRefresh;
+    await checkRestoreState(owner);
+  }catch(error){
+    if(!current()||session!==owner)return;
+    if(error.status===401)showError(error);
+    else if(isUncertainWrite(error)){
+      restoreOutcome=unknownChange;
+      await checkRestoreState(owner);
+    }else{
+      if(error.status===409){
+        restoreOutcome=restoreConflict;
+        showFeedback(restoreError,t(restoreOutcome),{kind:'warning',scroll:true});
+        restoreCheck.hidden=false;
+        restoreConfirm.hidden=true;
+      }else showFeedback(restoreError,errorMessage(error),{scroll:true,dismissible:true,returnFocus:restoreConfirm});
     }
-  }finally{restoreBusy=false;dialog.removeAttribute('aria-busy');controls.forEach(control=>control.disabled=false);}
+  }finally{
+    setRestoreBusy(false);
+    if(restoreDialog.open)(restoreCheck.hidden?restoreConfirm:restoreCheck).focus();
+  }
 });
 $('#viewer-open-tools').addEventListener('change',event=>prefs.write('mp_owner_view',event.target.checked?'tools':'clean'));
 $('#viewer-theme').addEventListener('change',event=>{prefs.write('mp_theme',event.target.value);prefs.apply();});
 $('#viewer-language').addEventListener('change',async event=>{publicationLink.close();clearPassword();sharing.close();actions.close();prefs.write('mp_lang',event.target.value);prefs.apply();render();renderContent();statistics?.render();document.dispatchEvent(new Event('publish:languagechange'));});
 async function start(){
-  try{[,session]=await Promise.all([loadMessages(),api('/session')]);translateStatic();mountTooltips();if(!session?.authenticated){const error=new Error(t('Sign in to manage this material.'));error.status=401;throw error;}const owner=session;statistics=await mountStatistics({root:$('#viewer-statistics'),id:identifier,api,t,escape,date,isCurrent:()=>current()&&session===owner,onError:showError,lazy:true});mountSessionActivity({getSession:()=>session,refresh:()=>api('/auth/refresh',{method:'POST',body:{}}),onError:showError});await refresh({loadSettings:true});}
-  catch(error){showError(error);}
+  try{[,session]=await Promise.all([loadMessages(),api('/session')]);translateStatic();mountTooltips();if(!session?.authenticated)throw new RequestError({},401);const owner=session;statistics=await mountStatistics({root:$('#viewer-statistics'),id:identifier,api,t,escape,date,isCurrent:()=>current()&&session===owner,onError:showError,lazy:true});mountSessionActivity({getSession:()=>session,refresh:()=>api('/auth/refresh',{method:'POST',body:{}}),onError:showError});await refresh({loadSettings:true});}
+  catch(error){
+    if(!material)$('#viewer-content').replaceChildren();
+    showError(error,{retry:true});
+  }
 }
-actions=mountViewerActions({root:$('#viewer-management'),drawer,api,getMaterial:()=>material,getSettings:()=>settings,getSession:()=>session,t,escape,date,onChanged:async()=>{try{await refresh();}catch(error){if([404,410].includes(error.status)){$('#viewer-content').replaceChildren();location.assign('/');return;}throw error;}},onDeleted:()=>{actions.close();$('#viewer-content').replaceChildren();location.assign('/');},onError:showError,notify});
+actions=mountViewerActions({root:$('#viewer-management'),drawer,api,getMaterial:()=>material,getSettings:()=>settings,getSession:()=>session,t,escape,date,onChanged:async()=>{try{return await refresh();}catch(error){if([404,410].includes(error.status)){$('#viewer-content').replaceChildren();location.assign('/');return;}throw error;}},onDeleted:()=>{actions.close();$('#viewer-content').replaceChildren();location.assign('/');},onError:showError,notify});
 sharing=mountVersionSharing({root:$('#viewer-version-sharing'),api,getMaterial:()=>material,getSelected:()=>selected,getPreviewDefault:()=>historyData.preview_default,getSession:()=>session,t,escape,onChanged:refresh,onPreviewChanged:({revision_id,preview_mode,preview_default})=>{
   historyData.preview_default=preview_default;
   const revision=historyData.items.find(item=>item.revision_id===revision_id);

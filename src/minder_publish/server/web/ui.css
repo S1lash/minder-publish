@@ -261,6 +261,15 @@ svg.icon { width: 20px; height: 20px; flex: 0 0 20px; vertical-align: middle; }
 .callout { margin: 20px 0; padding: 16px 18px; border-left: 3px solid var(--accent); border-radius: 0 7px 7px 0; background: var(--softAccent); color: var(--ink); font-size: 13px; line-height: 1.65; }
 .callout p { margin: 0; color: inherit; }
 .callout.warning { border-color: var(--warning); background: var(--warningBg); }
+.callout[data-feedback="error"] { border-color:var(--danger); background:var(--dangerBg); color:var(--danger); }
+.callout[data-feedback="warning"] { border-color:var(--warning); background:var(--warningBg); color:var(--ink); }
+.callout[data-feedback="status"] { border-color:var(--accent); background:var(--softAccent); color:var(--ink); }
+[data-feedback]:has(> .feedback-dismiss) { position:relative; min-block-size:calc(var(--control-size) + 8px); padding-inline-end:calc(var(--control-size) + 12px); }
+button.feedback-dismiss { position:absolute; inset-block-start:4px; inset-inline-end:4px; display:grid; place-items:center; inline-size:var(--control-size); min-block-size:var(--control-size); margin:0; padding:0; color:inherit; background:transparent; border-color:transparent; }
+button.feedback-dismiss::before { content:"×" / ""; font-size:22px; font-weight:400; }
+button.feedback-dismiss:hover { background:var(--surface2); }
+.field-error { margin:0; color:var(--danger); font-size:13px; overflow-wrap:anywhere; }
+:is(input,select,textarea)[aria-invalid="true"] { border-color:var(--danger); }
 .callout.danger { border-color: var(--danger); background: var(--dangerBg); }
 .limits-table { min-width: 0; max-width: 100%; overflow-x: auto; }
 .limits-table table { min-width: 600px; }
@@ -314,9 +323,10 @@ svg.diagram-narrow, svg.diagram.narrow { display: none; }
 .arrow-head { fill: var(--field-line); }
 
 dialog.dialog {
+  --dialog-available-height: calc(100svh - 48px);
   width: min(650px, calc(100% - 32px));
   max-width: none;
-  max-height: calc(100svh - 48px);
+  max-height: var(--dialog-available-height);
   padding: 0;
   overflow: auto;
   border: 1px solid var(--line);
@@ -324,6 +334,30 @@ dialog.dialog {
   color: var(--ink);
   background: var(--surface);
   box-shadow: var(--floating-shadow);
+}
+dialog.dialog:is(.dialog-stable, .material-dialog, :has(> .dialog-body :is(details, [data-expiry-days], [data-password])))[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(var(--dialog-preferred-height, 680px), var(--dialog-available-height));
+  overflow: hidden;
+
+  & > .dialog-layout {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+  }
+
+  & :is(.dialog-head, .dialog-actions, .material-tabs) { flex: none; }
+
+  & .dialog-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
 }
 dialog.dialog::backdrop { background: var(--scrim); }
 dialog.dialog.wide, dialog.dialog.preview-dialog { width: min(1000px, calc(100% - 40px)); }
@@ -334,7 +368,7 @@ dialog.dialog.wide, dialog.dialog.preview-dialog { width: min(1000px, calc(100% 
 .dialog-body > p { font-size: 13px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; padding: 18px 26px 23px; border-top: 1px solid var(--line); background: var(--surface); }
 .form-field { display: grid; gap: 8px; margin: 0 0 20px; min-width: 0; }
-.form-field > label { font-size: 13px; font-weight: 500; }
+.form-field > label:not(.checkbox-label) { font-size: 13px; font-weight: 500; }
 .form-field small { font-size: 12px; }
 .manifest { max-height: 240px; overflow: auto; margin: 20px 0; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); color: var(--ink); font: 12px/1.75 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .manifest > div, .manifest > span, .manifest li { display: flex; justify-content: space-between; gap: 20px; min-width: 0; padding: 3px 0; overflow-wrap: anywhere; }
@@ -343,7 +377,7 @@ dialog.dialog.wide, dialog.dialog.preview-dialog { width: min(1000px, calc(100% 
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 5px; background: var(--surface2); color: var(--muted); font-size: 11px; line-height: 1.4; white-space: nowrap; }
 .pill.warning { background: var(--warningBg); color: var(--warning); }
 .pill.danger { background: var(--dangerBg); color: var(--danger); }
-.toast { position: fixed; z-index: 150; bottom: 24px; left: 50%; width: max-content; max-width: min(640px, calc(100% - 32px)); padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); box-shadow: var(--floating-shadow); font-size: 12px; line-height: 1.55; transform: translateX(-50%); }
+.toast { position: fixed; z-index: 150; bottom: 24px; left: 50%; width: max-content; max-width: min(640px, calc(100% - 32px)); padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--surface); box-shadow: var(--floating-shadow); font-size: 12px; line-height: 1.55; transform: translateX(-50%); pointer-events: none; }
 .preview-artifact { min-width: 0; }
 .preview-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .preview-toolbar p { margin: 0; font-size: 12px; }
@@ -514,7 +548,7 @@ dialog.dialog.wide, dialog.dialog.preview-dialog { width: min(1000px, calc(100% 
   .dialog-head h2, .dialog-head h3 { font-size: 22px; }
   .dialog-body { padding: 21px; }
   .dialog-actions { padding: 16px 21px 21px; }
-  dialog.dialog { max-height: calc(100svh - 32px); }
+  dialog.dialog { --dialog-available-height: calc(100svh - 32px); }
   dialog.dialog.wide, dialog.dialog.preview-dialog { width: calc(100% - 24px); }
   .preview-stage { min-height: 290px; padding: 18px; }
   .preview-toolbar { gap: 12px; }
@@ -857,9 +891,8 @@ dialog.dialog:has(.account-identity) { width:min(400px,calc(100% - 32px)); }
 .login-panel h2 { font-size:24px; }
 .login-panel .primary { width:100%; }
 .form-field { margin-bottom:20px; }
-.form-field > label { display:block; margin-bottom:8px; font-weight:500; }
+.form-field > label:not(.checkbox-label) { display:block; margin-bottom:8px; font-weight:500; }
 .form-field > small { display:block; margin-top:8px; }
-.form-field input[type='checkbox'] { vertical-align:middle; margin-right:8px; }
 #dialog form { margin:0; }
 .upload-progress { width:100%; height:8px; accent-color:var(--accent); }
 .upload-status { margin:12px 0; font-size:13px; }
@@ -879,7 +912,7 @@ dialog.dialog:has(.account-identity) { width:min(400px,calc(100% - 32px)); }
 .checkbox-label input[type="checkbox"]:checked { background:var(--accent); border-color:var(--accent); }
 .checkbox-label input[type="checkbox"]:checked::before { transform:translateY(-1px) rotate(-45deg) scale(1); }
 @media (forced-colors: active) {
-  .checkbox-label input[type="checkbox"] { appearance: auto; }
+  .checkbox-label input[type="checkbox"] { appearance: auto; -webkit-appearance: auto; }
   .checkbox-label input[type="checkbox"]::before { content: none; }
   .nav-button[aria-current="page"],
   .segmented button[aria-pressed="true"],
@@ -936,3 +969,6 @@ dialog.dialog:has(.account-identity) { width:min(400px,calc(100% - 32px)); }
   .settings-navigation-mobile > div { display: grid; gap: 4px; padding-top: 6px; }
   .settings-navigation-mobile button { justify-content: flex-start; width: 100%; }
 }
+
+[data-material-feedback] { grid-column:1 / -1; margin:0; overflow-wrap:anywhere; }
+#materials-load-error button, .callout[data-feedback] > button:not(.feedback-dismiss) { margin-block-start:8px; }
