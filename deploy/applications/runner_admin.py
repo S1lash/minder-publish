@@ -483,6 +483,7 @@ def runsc_package(package, lock, temporary):
         digest = hashlib.file_digest(archive, "sha256").hexdigest()
     require(digest == lock["deb_sha256"], "The gVisor package does not match this release")
     destination = temporary / "gvisor"
+    destination.mkdir(mode=0o700)
     run("dpkg-deb", "--extract", package_copy, destination)
     return destination / "usr/bin/runsc"
 

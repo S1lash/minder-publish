@@ -1,8 +1,10 @@
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
 import runpy
 import shutil
+import stat
 import subprocess
 
 import pytest
@@ -38,6 +40,22 @@ def test_preflight_rejects_an_untrusted_installation_parent_before_host_commands
     with pytest.raises(SystemExit, match="Unsafe ownership or mode"):
         preflight()
     assert parents == [INSTALLER["OPT"].parent]
+
+
+def test_gvisor_package_extracts_into_a_private_directory(tmp_path, monkeypatch):
+    extract = INSTALLER["runsc_package"]
+    package = tmp_path / "download.deb"
+    package.write_bytes(b"verified synthetic package")
+    lock = {"deb_sha256": hashlib.sha256(package.read_bytes()).hexdigest()}
+
+    def verify_directory(command, flag, archive, destination):
+        assert (command, flag) == ("dpkg-deb", "--extract")
+        assert archive.read_bytes() == package.read_bytes()
+        assert stat.S_IMODE(destination.stat().st_mode) == 0o700
+
+    monkeypatch.setitem(extract.__globals__, "owned_write", Path.write_bytes)
+    monkeypatch.setitem(extract.__globals__, "run", verify_directory)
+    assert extract(package, lock, tmp_path) == tmp_path / "gvisor/usr/bin/runsc"
 
 
 def test_runner_bridge_uses_only_its_owned_private_subnet():
