@@ -3,7 +3,8 @@ ARG PYTHON_IMAGE=python:3.14.10-slim-trixie@sha256:9aaa474097d094040649f2162a627
 ARG NGINX_IMAGE=nginx:1.30.8@sha256:755983e0e0e568e4c86297cc91485d7a6f9fb73e42d8a19cdba3eac9e8b8cfc9
 # Debian stable updates that are newer than the pinned base image snapshots.
 ARG DEBIAN_BASE_FILES_VERSION=13.8+deb13u8
-ARG DEBIAN_GLIBC_VERSION=2.41-12+deb13u5
+ARG DEBIAN_GLIBC_VERSION=2.41-12+deb13u6
+ARG DEBIAN_SHADOW_VERSION=1:4.17.5-0+deb13u1
 ARG DEBIAN_OPENSSL_VERSION=3.5.10-1~deb13u1
 ARG DEBIAN_ZLIB_VERSION=1:1.3.dfsg+really1.3.1-1+deb13u1
 ARG DEBIAN_ZSTD_VERSION=1.5.7+dfsg-1+deb13u1
@@ -11,6 +12,7 @@ ARG DEBIAN_ZSTD_VERSION=1.5.7+dfsg-1+deb13u1
 FROM ${NGINX_IMAGE} AS proxy
 ARG DEBIAN_BASE_FILES_VERSION
 ARG DEBIAN_GLIBC_VERSION
+ARG DEBIAN_SHADOW_VERSION
 ARG DEBIAN_OPENSSL_VERSION
 ARG DEBIAN_ZLIB_VERSION
 ARG DEBIAN_ZSTD_VERSION
@@ -18,6 +20,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         "base-files=${DEBIAN_BASE_FILES_VERSION}" \
         "libc6=${DEBIAN_GLIBC_VERSION}" "libc-bin=${DEBIAN_GLIBC_VERSION}" \
+        "login.defs=${DEBIAN_SHADOW_VERSION}" "passwd=${DEBIAN_SHADOW_VERSION}" \
         "openssl=${DEBIAN_OPENSSL_VERSION}" "libssl3t64=${DEBIAN_OPENSSL_VERSION}" \
         "openssl-provider-legacy=${DEBIAN_OPENSSL_VERSION}" \
         "zlib1g=${DEBIAN_ZLIB_VERSION}" "libzstd1=${DEBIAN_ZSTD_VERSION}" \
@@ -44,6 +47,7 @@ RUN python scripts/build-client-wheel.py --wheel-dir /client-wheels
 FROM ${PYTHON_IMAGE} AS runtime
 ARG DEBIAN_BASE_FILES_VERSION
 ARG DEBIAN_GLIBC_VERSION
+ARG DEBIAN_SHADOW_VERSION
 ARG DEBIAN_OPENSSL_VERSION
 ARG DEBIAN_ZLIB_VERSION
 ARG DEBIAN_ZSTD_VERSION
@@ -51,6 +55,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         "base-files=${DEBIAN_BASE_FILES_VERSION}" \
         "libc6=${DEBIAN_GLIBC_VERSION}" "libc-bin=${DEBIAN_GLIBC_VERSION}" \
+        "login.defs=${DEBIAN_SHADOW_VERSION}" "passwd=${DEBIAN_SHADOW_VERSION}" \
         "openssl=${DEBIAN_OPENSSL_VERSION}" "libssl3t64=${DEBIAN_OPENSSL_VERSION}" \
         "openssl-provider-legacy=${DEBIAN_OPENSSL_VERSION}" \
         "zlib1g=${DEBIAN_ZLIB_VERSION}" "libzstd1=${DEBIAN_ZSTD_VERSION}" \

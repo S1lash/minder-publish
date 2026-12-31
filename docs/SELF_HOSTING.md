@@ -335,9 +335,11 @@ Set up ChatGPT on the web. OpenAI documents custom MCP write access for eligible
 Business and Enterprise/Edu workspaces. If your client is read-only or lacks the
 app, use the cabinet or CLI for publication.
 [ChatGPT custom MCP availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
-Claude can also use OAuth; choose **Register automatically** for its OAuth client.
-A client supporting fixed credentials can instead use its own device token in the
-`Authorization: Bearer ...` header; in Claude choose **No sign in** for this alternative.
+In [Claude](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp),
+choose **OAuth** and **Automatic registration (DCR)**. For a dedicated device
+token, choose **API key** and send as **Authorization: Bearer**. Enter only the
+token because Claude supplies the prefix. A shared connector gives all its users
+the same device permissions.
 Publishing requires `materials:manage`, which includes reading, creating, changing
 and deleting materials. `materials:read` is read-only. Review the requested permissions
 on consent before approving. Initial MCP discovery recommends management for this
@@ -345,6 +347,21 @@ publishing workflow. Existing read-only connections keep their permissions; reco
 and approve management before publishing when the host cannot request it per tool. Neither
 OAuth nor device grants can administer the account, settings or other credentials.
 Revoke applications or devices independently in **Manage connected apps and devices**.
+
+**Renewal and reconnection.** A successful OAuth token exchange starts a new
+inactivity window of 45 days by default. An assistant may refresh in the background.
+Set `PUBLISH_OAUTH_IDLE_DAYS` to a whole number from 1 to 365 in the server
+environment and recreate the app container to override the default. The new
+window applies at the next successful exchange. Existing deadlines stay in effect
+until then. Expired or revoked access stays closed.
+
+After inactivity, choose **Reconnect** in your assistant and approve the requested
+access in Publish. If Publish no longer recognizes the connection, add the same
+`/mcp` server as a new connection with automatic OAuth registration. This also
+applies when an earlier installation already removed the registration.
+If the assistant blocks duplicate addresses, confirm which connection is broken
+before removing it and adding the server again. Verify access with a read-only request.
+The local CLI and its device token are independent.
 
 After connecting, choose how the host should approve tool use: ask each time, or
 allow this connection to act without repeated prompts. Automatic approval can permit

@@ -5,6 +5,7 @@ import pytest
 from minder_publish.errors import PublishError
 from minder_publish.server.auth import AuthStore
 from minder_publish.server.config import Config, packaged_defaults
+from minder_publish.server.oauth.store import OAuthStore
 
 
 ENVIRONMENT = {
@@ -87,3 +88,15 @@ def test_cross_field_operator_policy_is_rejected_by_auth_before_initialization(
         AuthStore(Config.from_env()).initialize()
     assert failure.value.code == "invalid_session_policy"
     assert not (directory / "publish.sqlite3").exists()
+
+
+def test_oauth_idle_days_configures_only_new_token_issuance(isolated_env):
+    _, monkeypatch = isolated_env
+    name = "PUBLISH_OAUTH_IDLE_DAYS"
+    monkeypatch.setenv(name, "17")
+    assert OAuthStore(Config.from_env()).options.refresh_seconds == 17 * 86400
+    for value in ("0", "-1", "1.5", "never", "99999999999"):
+        monkeypatch.setenv(name, value)
+        with pytest.raises(PublishError) as failure:
+            Config.from_env()
+        assert failure.value.field == name

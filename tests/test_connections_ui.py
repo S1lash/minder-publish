@@ -112,7 +112,7 @@ await root.click({connectionCopy:'file-request'});
 assert.equal(copied.at(-1),'Use Minder Publish to create an upload link for my file. I will choose the file and confirm publication in the browser.');
 await root.click({connectionCopy:'mcp'});assert.equal(copied.at(-1),'https://publish.test/mcp');
 assert(root.innerHTML.includes('Plugins → Skills → Create → Upload from your computer'));
-await root.click({connectionProvider:'claude'});assertCloud(root.innerHTML);assert(root.innerHTML.includes('Customize → Connectors → Publish → Permissions'));assert(root.innerHTML.includes('Register automatically'));assert(root.innerHTML.includes('No sign in'));assert(root.innerHTML.includes('Customize (or Plugins) → Skills → + → Create skill → Upload a skill'));await root.click({connectionCopy:'cloud-check'});assert(copied.at(-1).includes('Do not publish, edit, delete or upload'));
+await root.click({connectionProvider:'claude'});assertCloud(root.innerHTML);assert(root.innerHTML.includes('Customize → Connectors → Publish → Permissions'));assert(root.innerHTML.includes('Automatic registration (DCR)'));assert(root.innerHTML.includes('API key'));assert(root.innerHTML.includes('Authorization: Bearer'));assert(!root.innerHTML.includes('Bearer YOUR_DEVICE_TOKEN'));assert(root.innerHTML.includes('Customize (or Plugins) → Skills → + → Create skill → Upload a skill'));await root.click({connectionCopy:'cloud-check'});assert(copied.at(-1).includes('Do not publish, edit, delete or upload'));
 assert(!root.innerHTML.includes('MUST_NEVER_RENDER'));
 await root.click({connectionProvider:'other'});
 await root.click({connectionProvider:'codex'});

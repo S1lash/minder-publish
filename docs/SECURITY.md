@@ -97,7 +97,11 @@ scopes in a CSRF-protected consent bound to the owner session. Recent authentica
 is checked inside the grant transaction to prevent a reset/consent race.
 
 Authorization code flow requires S256 PKCE. Codes are short-lived, client-bound and
-consumed atomically once. Opaque access/refresh tokens and confidential client secrets
+consumed atomically once. An approved registration can outlive the grant, allowing
+the same client to ask for fresh consent after inactivity or revocation. No stored
+registration restores access. Only successful exchanges renew the
+[grant inactivity deadline](implementation/API.md#remote-mcp-authorization).
+Opaque access/refresh tokens and confidential client secrets
 are hashed at rest. Refresh rotates tokens; reuse of a spent refresh credential or
 authorization code revokes its family. Downscoping cannot be reversed by refresh.
 The protected audience is exactly this instance's `/mcp` resource. Those tokens are
