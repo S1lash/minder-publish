@@ -94,6 +94,7 @@
     "sweeper_interval_seconds": 60,
     "orphan_grace_seconds": 86400,
     "revision_drain_seconds": 900,
+    "oauth_idle_days": 45,
     "owner_session_idle_days": 90,
     "owner_session_absolute_days": 365,
     "owner_session_refresh_seconds": 900,

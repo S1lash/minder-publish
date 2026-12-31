@@ -13,6 +13,7 @@ from importlib.resources import files
 
 from minder_publish.errors import PublishError
 
+from ..config import policy_section
 from ..repository import Repository
 from .invalidation import invalidate
 
@@ -34,12 +35,14 @@ class OAuthOptions:
     access_seconds: int = 900
     code_seconds: int = 120
     pending_seconds: int = 600
-    refresh_seconds: int = 30 * 86400
+    refresh_seconds: int = policy_section("operations")["oauth_idle_days"] * 86400
     registration_seconds: int = 86400
     maximum_clients: int = 128
     maximum_pending: int = 256
     maximum_connections: int = 128
-    maximum_tokens: int = 32768
+    # Per family, including spent refresh credentials. Covers a ten-minute
+    # rotation cadence over the longest supported inactivity window.
+    maximum_tokens_per_family: int = 65536
     maximum_body_bytes: int = 16384
 
     def __post_init__(self):
@@ -50,7 +53,9 @@ class OAuthOptions:
 class OAuthStore:
     def __init__(self, config, options=None, clock=time.time):
         self.config = config
-        self.options = options or OAuthOptions()
+        self.options = options or OAuthOptions(
+            refresh_seconds=config.operations["oauth_idle_days"] * 86400
+        )
         self.clock = clock
         self.repository = Repository(config.db_path)
         self.resource = config.base_url + "/mcp"
@@ -69,6 +74,12 @@ class OAuthStore:
                 ).fetchall()
                 if len(rows) != 1 or tuple(rows[0]) != (1, 1):
                     raise PublishError("unknown_oauth_schema", 409)
+                # On v1, a family is proof of an approved registration. Preserve
+                # only the client identity, never extend an existing credential.
+                connection.execute(
+                    "UPDATE oauth_client SET expires_at=0 WHERE expires_at!=0 "
+                    "AND id IN (SELECT client_id FROM oauth_family)"
+                )
             else:
                 source = (
                     files("minder_publish.server")
@@ -88,12 +99,16 @@ class OAuthStore:
         connection.execute("DELETE FROM oauth_code WHERE expires_at<=?", (current,))
         connection.execute("DELETE FROM oauth_token WHERE expires_at<=?", (current,))
         connection.execute(
-            "DELETE FROM oauth_token WHERE family_id IN (SELECT id FROM oauth_family WHERE revoked_at IS NOT NULL)"
+            "DELETE FROM oauth_token WHERE family_id IN "
+            "(SELECT id FROM oauth_family WHERE revoked_at IS NOT NULL OR expires_at<=?)",
+            (current,),
         )
-        connection.execute("DELETE FROM oauth_family WHERE revoked_at IS NOT NULL")
-        connection.execute("DELETE FROM oauth_family WHERE expires_at<=?", (current,))
         connection.execute(
-            "DELETE FROM oauth_client WHERE expires_at<=? AND id NOT IN (SELECT client_id FROM oauth_family WHERE revoked_at IS NULL)",
+            "DELETE FROM oauth_family WHERE revoked_at IS NOT NULL OR expires_at<=?",
+            (current,),
+        )
+        connection.execute(
+            "DELETE FROM oauth_client WHERE expires_at!=0 AND expires_at<=?",
             (current,),
         )
 
@@ -101,7 +116,9 @@ class OAuthStore:
         with self.repository.connect(immediate=True) as connection:
             self._cleanup(connection)
             if (
-                connection.execute("SELECT count(*) FROM oauth_client").fetchone()[0]
+                connection.execute(
+                    "SELECT count(*) FROM oauth_client WHERE expires_at!=0"
+                ).fetchone()[0]
                 >= self.options.maximum_clients
             ):
                 raise OAuthFailure("registration_limit", 429)
@@ -117,22 +134,51 @@ class OAuthStore:
                 ),
             )
 
-    def client(self, client_id):
+    def registered_client(self, connection, client_id):
         if not isinstance(client_id, str) or len(client_id) > 256:
             return None
-        with self.repository.connect() as connection:
-            row = connection.execute(
-                "SELECT * FROM oauth_client WHERE id=?", (client_id,)
-            ).fetchone()
-            if row and (
-                row["expires_at"] > int(self.clock())
-                or connection.execute(
-                    "SELECT 1 FROM oauth_family WHERE client_id=? AND revoked_at IS NULL AND expires_at>?",
-                    (client_id, int(self.clock())),
-                ).fetchone()
-            ):
-                return {**dict(row), "metadata": json.loads(row["metadata"])}
+        row = connection.execute(
+            "SELECT * FROM oauth_client WHERE id=? AND (expires_at=0 OR expires_at>?)",
+            (client_id, int(self.clock())),
+        ).fetchone()
+        if row:
+            return {**dict(row), "metadata": json.loads(row["metadata"])}
         return None
+
+    def client(self, client_id):
+        with self.repository.connect() as connection:
+            return self.registered_client(connection, client_id)
+
+    @staticmethod
+    def _hold_registration(connection, client_id, deadline):
+        connection.execute(
+            "UPDATE oauth_client SET expires_at=? WHERE id=? AND expires_at!=0 AND expires_at<?",
+            (deadline, client_id, deadline),
+        )
+
+    def _remember_client(self, connection, client_id):
+        # A zero deadline distinguishes reusable registration from provisional
+        # DCR. Only successful owner-approved issuance can displace a registration.
+        client = self.registered_client(connection, client_id)
+        if not client:
+            raise OAuthFailure()
+        if not client["expires_at"]:
+            return
+        remembered = connection.execute(
+            "SELECT count(*) FROM oauth_client WHERE expires_at=0"
+        ).fetchone()[0]
+        if remembered >= self.options.maximum_connections:
+            evicted = connection.execute(
+                "DELETE FROM oauth_client WHERE id=("
+                "SELECT id FROM oauth_client WHERE expires_at=0 "
+                "AND id NOT IN (SELECT client_id FROM oauth_family) "
+                "AND id NOT IN (SELECT client_id FROM oauth_pending) "
+                "AND id NOT IN (SELECT client_id FROM oauth_code WHERE used_at IS NULL) "
+                "ORDER BY created_at, id LIMIT 1)"
+            )
+            if not evicted.rowcount:
+                raise OAuthFailure("temporarily_unavailable", 429)
+        connection.execute("UPDATE oauth_client SET expires_at=0 WHERE id=?", (client_id,))
 
     def _scopes(self, scopes):
         if not scopes or len(scopes) > 2 or not set(scopes) <= SCOPES:
@@ -148,13 +194,24 @@ class OAuthStore:
                 >= self.options.maximum_pending
             ):
                 raise OAuthFailure("temporarily_unavailable", 429)
+            now = int(self.clock())
+            client = self.registered_client(connection, client_id)
+            if not client or (
+                client["expires_at"]
+                and client["created_at"] + self.options.registration_seconds <= now
+            ):
+                raise OAuthFailure()
+            # Hold a provisional registration through this flow. Its original
+            # registration window still bounds when another flow may start.
+            deadline = now + self.options.pending_seconds
+            self._hold_registration(connection, client_id, deadline)
             connection.execute(
                 "INSERT INTO oauth_pending VALUES (?,?,?,?,NULL)",
                 (
                     digest(raw),
                     client_id,
                     json.dumps(payload),
-                    int(self.clock()) + self.options.pending_seconds,
+                    deadline,
                 ),
             )
         return raw
@@ -186,6 +243,8 @@ class OAuthStore:
             if not row or row["session_hash"] != session_hash:
                 raise OAuthFailure()
             connection.execute("DELETE FROM oauth_pending WHERE id=?", (row["id"],))
+            if not self.registered_client(connection, row["client_id"]):
+                raise OAuthFailure()
             payload = {"client_id": row["client_id"], **json.loads(row["payload"])}
             if payload.get("resource") != self.resource:
                 raise OAuthFailure("invalid_target")
@@ -198,13 +257,15 @@ class OAuthStore:
             ):
                 raise OAuthFailure("temporarily_unavailable", 429)
             code = secrets.token_urlsafe(32)
+            deadline = int(self.clock()) + self.options.code_seconds
+            self._hold_registration(connection, row["client_id"], deadline)
             connection.execute(
                 "INSERT INTO oauth_code VALUES (?,?,?,?,NULL,NULL)",
                 (
                     digest(code),
                     row["client_id"],
                     json.dumps(payload),
-                    int(self.clock()) + self.options.code_seconds,
+                    deadline,
                 ),
             )
             return code, payload
@@ -227,8 +288,10 @@ class OAuthStore:
     def _tokens(self, connection, family_id, scopes):
         self._cleanup(connection)
         if (
-            connection.execute("SELECT count(*) FROM oauth_token").fetchone()[0] + 2
-            > self.options.maximum_tokens
+            connection.execute(
+                "SELECT count(*) FROM oauth_token WHERE family_id=?", (family_id,)
+            ).fetchone()[0] + 2
+            > self.options.maximum_tokens_per_family
         ):
             raise OAuthFailure("temporarily_unavailable", 429)
         current = int(self.clock())
@@ -286,6 +349,7 @@ class OAuthStore:
                     raise OAuthFailure("temporarily_unavailable", 429)
                 payload = json.loads(row["payload"])
                 scopes = self._scopes(payload["scopes"])
+                self._remember_client(connection, client_id)
                 family = secrets.token_hex(16)
                 current = int(self.clock())
                 connection.execute(
@@ -374,11 +438,17 @@ class OAuthStore:
                     "UPDATE oauth_token SET used_at=? WHERE id=?",
                     (int(self.clock()), row["id"]),
                 )
-                result = self._tokens(connection, row["family_id"], scopes)
+                # Only the new refresh credential gets the renewed deadline.
+                # Spent credentials keep their original replay-detection window.
                 connection.execute(
-                    "UPDATE oauth_family SET scopes=? WHERE id=?",
-                    (json.dumps(scopes), row["family_id"]),
+                    "UPDATE oauth_family SET scopes=?, expires_at=? WHERE id=?",
+                    (
+                        json.dumps(scopes),
+                        int(self.clock()) + self.options.refresh_seconds,
+                        row["family_id"],
+                    ),
                 )
+                result = self._tokens(connection, row["family_id"], scopes)
         if invalid:
             raise OAuthFailure()
         return result

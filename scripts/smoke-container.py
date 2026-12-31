@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--image", default="minder-publish:0.4.0")
+    parser.add_argument("--image", default="minder-publish:0.4.1")
     parser.add_argument("--app-drafts", action="store_true", help="exercise the app catalog without a runner")
     parser.add_argument("--rollback-image", help="reopen the same data using the preceding image")
     args = parser.parse_args()

@@ -705,6 +705,7 @@ async def test_revoking_one_application_does_not_revoke_another_or_owner(
 
 def test_consent_atomic_owner_guard_cannot_create_code_after_logout(oauth):
     service, _, raw = oauth
+    service.store.register("client", {"redirect_uris": [CALLBACK]})
     request_id = service.store.pending(
         "client",
         {
@@ -778,7 +779,7 @@ async def test_token_budget_refuses_issuance_without_consuming_authorization_cod
     service, _, _ = oauth
     client = await register(browser)
     authorization_code = await code(browser, oauth, client)
-    service.store.options = replace(service.store.options, maximum_tokens=1)
+    service.store.options = replace(service.store.options, maximum_tokens_per_family=1)
     response = await browser.post(
         "/oauth/token", data=exchange(client, authorization_code)
     )
@@ -786,7 +787,7 @@ async def test_token_budget_refuses_issuance_without_consuming_authorization_cod
         response.status_code == 429
         and response.json()["error"] == "temporarily_unavailable"
     )
-    service.store.options = replace(service.store.options, maximum_tokens=2)
+    service.store.options = replace(service.store.options, maximum_tokens_per_family=2)
     assert (
         await browser.post("/oauth/token", data=exchange(client, authorization_code))
     ).status_code == 200
@@ -1161,3 +1162,165 @@ async def test_oauth_continuation_has_local_styled_fallback_without_referrers(oa
     assert "font-src 'self'" in page.headers["content-security-policy"]
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     assert (await browser.get(response.headers["location"])).status_code == 403
+
+
+async def refresh_connection(browser, client, issued):
+    data = {
+        "grant_type": "refresh_token",
+        "client_id": client["client_id"],
+        "refresh_token": issued["refresh_token"],
+        "resource": BASE + "/mcp",
+    }
+    if "client_secret" in client:
+        data["client_secret"] = client["client_secret"]
+    return await browser.post("/oauth/token", data=data)
+
+
+@pytest.mark.parametrize("method", ["none", "client_secret_post"])
+async def test_active_connection_renews_and_idle_connection_can_reconnect(
+    oauth, browser, method
+):
+    service, _, _ = oauth
+    store = service.store
+    day = 86400
+    now = int(store.clock())
+    store.clock = lambda: now
+    client, issued = await tokens(browser, oauth, token_endpoint_auth_method=method)
+    for elapsed in (29, 31, 44):
+        now += elapsed * day
+        store.cleanup()
+        response = await refresh_connection(browser, client, issued)
+        assert response.status_code == 200
+        issued = response.json()
+        assert issued["expires_in"] == store.options.access_seconds
+        assert store.token(issued["refresh_token"])["expires_at"] == now + 45 * day
+
+    now += 45 * day
+    assert not store.connections()
+    for clean in (False, True):
+        if clean:
+            store.cleanup()
+        denied = await refresh_connection(browser, client, issued)
+        assert denied.status_code == 400 and denied.json()["error"] == "invalid_grant"
+    assert not store.principal(issued["access_token"], BASE + "/mcp")
+    renewed = exchange(client, await code(browser, oauth, client))
+    if "client_secret" in client:
+        renewed["client_secret"] = client["client_secret"]
+    assert (await browser.post("/oauth/token", data=renewed)).status_code == 200
+    assert len(store.connections()) == 1
+    assert not store.token(issued["refresh_token"])
+
+
+async def test_upgrade_preserves_registration_without_extending_existing_access(oauth, browser):
+    service, _, _ = oauth
+    now = int(service.store.clock())
+    service.store.clock = lambda: now
+    client, issued = await tokens(browser, oauth)
+    old_deadline = now + 30 * 86400
+    with service.store.repository.connect(immediate=True) as connection:
+        connection.execute("UPDATE oauth_client SET expires_at=?", (now + 86400,))
+        connection.execute("UPDATE oauth_family SET expires_at=?", (old_deadline,))
+        connection.execute(
+            "UPDATE oauth_token SET expires_at=? WHERE kind='refresh'", (old_deadline,)
+        )
+    now += 29 * 86400
+    store = OAuthStore(service.config, clock=lambda: now).initialize()
+    assert store.token(issued["refresh_token"])["expires_at"] == old_deadline
+    now = old_deadline
+    store.cleanup()
+    assert store.client(client["client_id"])
+    assert not store.token(issued["refresh_token"]) and not store.connections()
+
+
+async def test_registration_pressure_preserves_active_and_pending_connections(oauth, browser):
+    service, _, _ = oauth
+    store = service.store
+    store.options = replace(store.options, maximum_clients=1, maximum_connections=2)
+    first, issued = await tokens(browser, oauth)
+    second, _ = await tokens(browser, oauth)
+    store.revoke_connection(store.token(issued["refresh_token"])["family_id"])
+    store.cleanup()
+    third = await register(browser)
+    assert store.client(first["client_id"])
+    request_id = await pending(browser, first)
+    third_code = await code(browser, oauth, third)
+    response = await browser.post("/oauth/token", data=exchange(third, third_code))
+    assert response.status_code == 429
+    assert store.client(second["client_id"])
+    assert store.pending_details(request_id, digest(oauth[2]))
+    now = int(store.clock())
+    store.clock = lambda: now + store.options.pending_seconds + 1
+    store.cleanup()
+    retry = await code(browser, oauth, third)
+    assert (await browser.post("/oauth/token", data=exchange(third, retry))).status_code == 200
+    assert not store.client(first["client_id"])
+    assert store.client(second["client_id"])
+
+
+async def test_lost_registration_offers_local_browser_recovery_only(browser):
+    params = {
+        "client_id": "missing-registration",
+        "redirect_uri": CALLBACK,
+        "response_type": "code",
+        "code_challenge": CHALLENGE,
+        "code_challenge_method": "S256",
+        "resource": BASE + "/mcp",
+        "state": "private-state",
+    }
+    protocol = await browser.get("/oauth/authorize", params=params)
+    assert protocol.status_code == 400 and protocol.json() == {"error": "invalid_request"}
+    for language in ("en", "ru", "es", "fr"):
+        browser.cookies.set("mp_lang", language, domain="publish.test", path="/")
+        page = await browser.get(
+            "/oauth/authorize", params=params, headers={"Accept": "text/html"}
+        )
+        assert page.status_code == 400 and "location" not in page.headers
+        assert f'lang="{language}"' in page.text and "<h1>" in page.text
+        assert page.headers["cache-control"] == "no-store"
+        assert page.headers["referrer-policy"] == "no-referrer"
+        for value in (CALLBACK, CHALLENGE, params["client_id"], params["state"]):
+            assert value not in page.text
+
+
+async def test_pending_approval_can_finish_at_registration_deadline(oauth, browser):
+    service, _, raw = oauth
+    store = service.store
+    now = int(store.clock())
+    store.clock = lambda: now
+    client = await register(browser)
+    now += store.options.registration_seconds - 1
+    request = await pending(browser, client)
+    now += 2
+    store.cleanup()
+    assert (await browser.get("/oauth/consent", params={"request": request})).status_code == 200
+    consent = await browser.post(
+        "/oauth/consent",
+        data={"request": request, "csrf": service.auth.csrf(raw), "decision": "approve"},
+        headers={"Origin": BASE},
+    )
+    target = await navigation_target(browser, consent)
+    approved = parse_qs(urlsplit(target).query)["code"][0]
+    now += store.options.code_seconds - 1
+    store.cleanup()
+    assert (await browser.post("/oauth/token", data=exchange(client, approved))).status_code == 200
+
+
+async def test_refresh_budget_is_per_family_and_failed_renewal_is_atomic(oauth, browser):
+    service, _, _ = oauth
+    store = service.store
+    now = int(store.clock())
+    store.clock = lambda: now
+    store.options = replace(store.options, maximum_tokens_per_family=4)
+    client, original = await tokens(browser, oauth)
+    original_deadline = store.token(original["refresh_token"])["expires_at"]
+    now += 60
+    fresh = (await refresh_connection(browser, client, original)).json()
+    assert store.token(original["refresh_token"], include_used=True)["expires_at"] == original_deadline
+    deadline = store.token(fresh["refresh_token"])["expires_at"]
+    now += 60
+    assert (await refresh_connection(browser, client, fresh)).status_code == 429
+    assert store.token(fresh["refresh_token"])["expires_at"] == deadline
+    other, issued = await tokens(browser, oauth)
+    assert (await refresh_connection(browser, other, issued)).status_code == 200
+    now += store.options.access_seconds
+    assert (await refresh_connection(browser, client, fresh)).status_code == 200

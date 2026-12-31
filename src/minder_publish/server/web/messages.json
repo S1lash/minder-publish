@@ -227,6 +227,18 @@
     "es": "La sesión ha caducado. Vuelve a iniciar sesión.",
     "fr": "Votre session a expiré. Reconnectez-vous."
   },
+  "Add this connection again": {
+    "en": "Add this connection again",
+    "ru": "Добавьте подключение заново",
+    "es": "Vuelve a añadir la conexión",
+    "fr": "Ajoutez à nouveau cette connexion"
+  },
+  "Publish no longer recognizes this connection. In your assistant’s settings, add this server again with automatic OAuth registration. Then approve access in Publish.": {
+    "en": "Publish no longer recognizes this connection. In your assistant’s settings, add this server again with automatic OAuth registration. Then approve access in Publish.",
+    "ru": "Publish не узнаёт это подключение. В настройках ассистента заново добавьте сервер с автоматической регистрацией OAuth. Затем подтвердите доступ в Publish.",
+    "es": "Publish ya no reconoce esta conexión. En los ajustes de tu asistente, vuelve a añadir el servidor con registro OAuth automático. Luego autoriza el acceso en Publish.",
+    "fr": "Publish ne reconnaît plus cette connexion. Dans les paramètres de votre assistant, ajoutez à nouveau le serveur avec l’inscription OAuth automatique. Puis autorisez l’accès dans Publish."
+  },
   "Could not complete the request.": {
     "en": "Could not complete the request.",
     "ru": "Не удалось выполнить запрос.",
@@ -1769,18 +1781,6 @@
     "es": "En lugar de OAuth, Claude puede enviar una cabecera Authorization. Introduce el token solo en los ajustes del conector de Claude.",
     "fr": "À la place d’OAuth, Claude peut envoyer un en-tête Authorization. Saisissez le jeton uniquement dans les réglages du connecteur Claude."
   },
-  "Header name": {
-    "en": "Header name",
-    "ru": "Имя заголовка",
-    "es": "Nombre de la cabecera",
-    "fr": "Nom de l’en-tête"
-  },
-  "Header value": {
-    "en": "Header value",
-    "ru": "Значение заголовка",
-    "es": "Valor de la cabecera",
-    "fr": "Valeur de l’en-tête"
-  },
   "Do not paste your actual token into a prompt, skill or this page.": {
     "en": "Do not paste your actual token into a prompt, skill or this page.",
     "ru": "Не вставляй настоящий токен в запрос, скилл или на эту страницу.",
@@ -2039,11 +2039,11 @@
     "es": "Usa esta dirección del servidor, configura OAuth y elige Create as a plugin.",
     "fr": "Utilisez cette adresse de serveur, configurez OAuth, puis choisissez Create as a plugin."
   },
-  "Choose Sign in now. Under OAuth client, choose Register automatically, then sign in to Minder Publish.": {
-    "en": "Choose Sign in now. Under OAuth client, choose Register automatically, then sign in to Minder Publish.",
-    "ru": "Выбери Sign in now. В поле OAuth client выбери Register automatically и войди в Minder Publish.",
-    "es": "Elige Sign in now. En OAuth client, selecciona Register automatically e inicia sesión en Minder Publish.",
-    "fr": "Choisissez Sign in now. Sous OAuth client, choisissez Register automatically, puis connectez-vous à Minder Publish."
+  "Choose OAuth and Automatic registration (DCR), then sign in to Minder Publish.": {
+    "en": "Choose OAuth and Automatic registration (DCR), then sign in to Minder Publish.",
+    "ru": "Выберите OAuth и Automatic registration (DCR), затем войдите в Minder Publish.",
+    "fr": "Choisissez OAuth et Automatic registration (DCR), puis connectez-vous à Minder Publish.",
+    "es": "Elige OAuth y Automatic registration (DCR) e inicia sesión en Minder Publish."
   },
   "Personal plugin availability and setup controls depend on your account and app. Complete setup on web or desktop, then check the connection and skill on your phone.": {
     "en": "Personal plugin availability and setup controls depend on your account and app. Complete setup on web or desktop, then check the connection and skill on your phone.",
@@ -3095,11 +3095,11 @@
     "es": "Elige OAuth con registro automático del cliente (DCR). Deja vacíos el ID y el secreto de cliente estáticos. Después elige Create as a plugin e instala el plugin creado.",
     "fr": "Choisissez OAuth avec l’enregistrement automatique du client (DCR). Laissez vides l’identifiant et le secret client statiques. Choisissez ensuite Create as a plugin et installez le plugin créé."
   },
-  "For a device token, choose No sign in instead of OAuth. Add the Authorization request header in Claude’s connector settings.": {
-    "en": "For a device token, choose No sign in instead of OAuth. Add the Authorization request header in Claude’s connector settings.",
-    "ru": "Для токена устройства выберите No sign in вместо OAuth. Добавьте заголовок запроса Authorization в настройках коннектора Claude.",
-    "es": "Para usar un token de dispositivo, elige No sign in en lugar de OAuth. Añade la cabecera Authorization en los ajustes del conector de Claude.",
-    "fr": "Pour un jeton d’appareil, choisissez No sign in à la place d’OAuth. Ajoutez l’en-tête Authorization dans les paramètres du connecteur Claude."
+  "For a device token, choose API key and send it as Authorization: Bearer. Enter the token alone. Claude adds the prefix.": {
+    "en": "For a device token, choose API key and send it as Authorization: Bearer. Enter the token alone. Claude adds the prefix.",
+    "ru": "Для токена устройства выберите API key и способ отправки Authorization: Bearer. Введите только токен. Claude добавит префикс.",
+    "es": "Para un token de dispositivo, elige API key y envíalo como Authorization: Bearer. Introduce solo el token. Claude añade el prefijo.",
+    "fr": "Pour un jeton d’appareil, choisissez API key et le mode Authorization: Bearer. Saisissez uniquement le jeton. Claude ajoute le préfixe."
   },
   "Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving; you can revoke the connection below.": {
     "en": "Publishing requires materials:manage, which allows reading, creating, updating and deleting materials. materials:read allows viewing only. Review the requested permissions before approving; you can revoke the connection below.",

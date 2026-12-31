@@ -110,7 +110,8 @@ for exactly `<control-origin>/mcp`. Its instance-local authorization server uses
 maintained MCP SDK's public protocol handlers/provider and stores durable grants in
 SQLite. Owner login plus explicit recent-authenticated consent grants only material
 read/manage scopes. Registration does not fetch external metadata. Codes are one-use;
-refresh rotates within a stable grant family with replay revocation. The wire endpoints
+refresh rotates within a stable grant family with replay revocation. Registration
+survives grant expiry so the same client can start a new consent flow. The wire endpoints
 and limits belong to [API.md](implementation/API.md#remote-mcp-authorization).
 
 OAuth bearer tokens cannot authenticate an external REST API request. MCP synchronous

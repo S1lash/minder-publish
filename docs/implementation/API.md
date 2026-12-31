@@ -603,9 +603,26 @@ credentials; refresh tokens rotate within a stable app grant family. Code replay
 spent-refresh replay revokes that family. Narrowed scopes cannot be widened by refresh.
 Successful narrowing also updates the family's current scopes atomically: connections
 show them, and removing manage permission closes its pending browser-upload authority.
-Manage includes read; neither grants instance/account administration. Storage limits,
-TTLs and registration caps are owned by
-[`OAuthOptions`](../../src/minder_publish/server/oauth/store.py), not browser settings.
+Manage includes read. Neither scope grants instance or account administration.
+
+Each successful exchange sets the grant and new refresh token deadline from
+[`operations.oauth_idle_days`](../../src/minder_publish/defaults.json) or the
+[operator override](../SELF_HOSTING.md#connect-an-ai-tool). The connections
+response reports this deadline in `expires_at`. Access token use, failed exchanges
+and restart do not extend it. Spent refresh records expire at their own original
+deadlines. An expired grant for a remembered client returns `invalid_grant` at
+the token endpoint. Start a new authorization with the same registered callback.
+
+[`OAuthOptions`](../../src/minder_publish/server/oauth/store.py) bounds provisional
+registrations separately from remembered clients, and token history per grant.
+A provisional registration is held through a pending approval and its code.
+The first successful code exchange retains the registration for future consent.
+At capacity only an owner-approved exchange can replace the oldest registration
+without an active grant, pending consent or unused code. When all are in use
+the exchange returns 429 and the code remains unconsumed until its deadline.
+An unknown client at `/oauth/authorize` returns 400 without a redirect. Browsers
+requesting HTML receive local recovery instructions. Protocol clients receive
+`invalid_request`.
 
 MCP HTTP denials advertise `WWW-Authenticate` protected-resource discovery and
 recommend `materials:manage` for the publishing workflow. The client requests that

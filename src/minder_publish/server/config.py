@@ -299,6 +299,7 @@ class Config:
             )
         operations = policy_section("operations")
         for key in (
+            "oauth_idle_days",
             "owner_session_idle_days",
             "owner_session_absolute_days",
             "owner_session_refresh_seconds",
@@ -313,13 +314,17 @@ class Config:
                 if not supplied.isascii() or not supplied.isdecimal():
                     raise ValueError("A positive integer is required.")
                 value = int(supplied)
+                if key == "oauth_idle_days" and not 1 <= value <= 365:
+                    raise ValueError("OAuth inactivity must be between 1 and 365 days.")
                 if value <= 0:
                     raise ValueError("A positive integer is required.")
             except ValueError as error:
                 raise PublishError(
                     "invalid_session_policy",
                     400,
-                    "Set the owner session setting to a positive integer.",
+                    "Set PUBLISH_OAUTH_IDLE_DAYS to an integer from 1 to 365."
+                    if key == "oauth_idle_days"
+                    else "Set the owner session setting to a positive integer.",
                     field=name,
                 ) from error
             operations[key] = value

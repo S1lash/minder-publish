@@ -175,7 +175,7 @@ class OAuthService:
             "Pragma": "no-cache",
             # Native consent forms need their real Origin; callbacks still get no referrer.
             "Referrer-Policy": "same-origin"
-            if isinstance(response, HTMLResponse)
+            if handler == self.consent and isinstance(response, HTMLResponse)
             else "no-referrer",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
@@ -280,6 +280,20 @@ class OAuthService:
         ):
             raise OAuthFailure("invalid_request")
         client = await run_in_threadpool(self.store.client, params.get("client_id"))
+        if not client and "text/html" in request.headers.get("accept", "").lower():
+            language, theme = self._consent_preferences(request)
+            title = self._text(request, "Add this connection again")
+            message = self._text(
+                request,
+                "Publish no longer recognizes this connection. In your assistant’s settings, add this server again with automatic OAuth registration. Then approve access in Publish.",
+            )
+            return HTMLResponse(
+                oauth_page(
+                    title, f"<h1>{title}</h1><p>{message}</p>",
+                    language=language, theme=theme,
+                ),
+                status_code=400,
+            )
         # Match literal registered strings before SDK URL parsing can normalize them.
         if not client or params.get("redirect_uri") not in client["metadata"].get(
             "redirect_uris", []
@@ -513,25 +527,14 @@ class OAuthService:
 
     def navigation_available(self, payload, connection):
         details = payload["details"]
-        client = connection.execute(
-            "SELECT metadata,expires_at FROM oauth_client WHERE id=?",
-            (details["client_id"],),
-        ).fetchone()
+        client = self.store.registered_client(connection, details["client_id"])
         if (
             not client
             or payload["realm"] != "owner"
             or payload["subject_kind"] != "owner"
         ):
             return False
-        if (
-            client["expires_at"] <= self.store.clock()
-            and not connection.execute(
-                "SELECT 1 FROM oauth_family WHERE client_id=? AND revoked_at IS NULL AND expires_at>?",
-                (details["client_id"], self.store.clock()),
-            ).fetchone()
-        ):
-            return False
-        registered = json.loads(client["metadata"])
+        registered = client["metadata"]
         uri, params = details["redirect_uri"], details["params"]
         if (
             uri not in registered.get("redirect_uris", [])
